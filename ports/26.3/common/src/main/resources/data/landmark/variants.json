@@ -1,0 +1,764 @@
+[
+ {
+  "id": "lavender_fields",
+  "base": "plains",
+  "h": [
+   -1,
+   0.1
+  ],
+  "trees": {
+   "gap": 60,
+   "bushes": 0.4,
+   "species": {
+    "cypress": 3,
+    "oak": 1
+   }
+  }
+ },
+ {
+  "id": "golden_steppe",
+  "base": "plains",
+  "t": [
+   -0.15,
+   1
+  ],
+  "h": [
+   -1,
+   0.1
+  ],
+  "trees": {
+   "gap": 70,
+   "bushes": 0.3,
+   "species": {
+    "stone_pine": 1
+   }
+  }
+ },
+ {
+  "id": "wildflower_downs",
+  "base": "plains",
+  "h": [
+   -0.2,
+   1
+  ],
+  "trees": {
+   "gap": 40,
+   "bushes": 0.9,
+   "species": {
+    "aspen": 2,
+    "oak": 1
+   }
+  }
+ },
+ {
+  "id": "highland_heath",
+  "base": "plains",
+  "t": [
+   -1,
+   0.2
+  ],
+  "trees": {
+   "gap": 64,
+   "bushes": 1,
+   "species": {
+    "wind_pine": 2
+   }
+  }
+ },
+ {
+  "id": "frost_barrens",
+  "base": "snowy_plains",
+  "h": [
+   -1,
+   0
+  ]
+ },
+ {
+  "id": "silver_tundra",
+  "base": "snowy_plains",
+  "h": [
+   -0.2,
+   1
+  ],
+  "trees": {
+   "gap": 24,
+   "bushes": 0.3,
+   "species": {
+    "aspen": 3,
+    "snowy_spruce": 1
+   },
+   "dye": "silver"
+  }
+ },
+ {
+  "id": "jacaranda_grove",
+  "base": "forest",
+  "t": [
+   -0.15,
+   1
+  ],
+  "h": [
+   -1,
+   0.2
+  ],
+  "trees": {
+   "gap": 15,
+   "bushes": 0.6,
+   "species": {
+    "oak": 3,
+    "cherry": 2
+   },
+   "dye": "jacaranda"
+  }
+ },
+ {
+  "id": "amber_woods",
+  "base": "forest",
+  "t": [
+   -1,
+   0.3
+  ],
+  "trees": {
+   "gap": 10,
+   "bushes": 0.9,
+   "species": {
+    "maple": 5,
+    "aspen": 2,
+    "oak": 1
+   },
+   "dye": "amber"
+  }
+ },
+ {
+  "id": "crimson_wildwood",
+  "base": "forest",
+  "h": [
+   -0.1,
+   1
+  ],
+  "trees": {
+   "gap": 11,
+   "bushes": 1.2,
+   "species": {
+    "maple": 5,
+    "twisted_oak": 1
+   },
+   "dye": "crimson"
+  }
+ },
+ {
+  "id": "mossy_oakwood",
+  "base": "forest",
+  "h": [
+   0,
+   1
+  ],
+  "trees": {
+   "gap": 11,
+   "bushes": 1.6,
+   "species": {
+    "oak": 6
+   }
+  }
+ },
+ {
+  "id": "ancient_forest",
+  "base": "forest",
+  "trees": {
+   "gap": 19,
+   "bushes": 1.4,
+   "species": {
+    "grand_oak": 5,
+    "split_oak": 2
+   }
+  }
+ },
+ {
+  "id": "ember_crags",
+  "base": "forest",
+  "trees": {
+   "gap": 13,
+   "bushes": 0,
+   "species": {
+    "autumn_birch": 5,
+    "crag_tree": 2.5,
+    "golden_tree": 1,
+    "crag": 0.35
+   }
+  }
+ },
+ {
+  "id": "bluebell_wood",
+  "base": "flower_forest",
+  "trees": {
+   "gap": 14,
+   "bushes": 0.3,
+   "species": {
+    "tall_birch": 4,
+    "aspen": 2
+   }
+  }
+ },
+ {
+  "id": "golden_aspen",
+  "base": "birch_forest",
+  "t": [
+   -1,
+   0.25
+  ],
+  "trees": {
+   "gap": 7,
+   "bushes": 0.4,
+   "species": {
+    "aspen": 7
+   },
+   "dye": "amber"
+  }
+ },
+ {
+  "id": "silverleaf_woods",
+  "base": "birch_forest",
+  "h": [
+   -0.1,
+   1
+  ],
+  "trees": {
+   "gap": 9,
+   "bushes": 0.5,
+   "species": {
+    "tall_birch": 4,
+    "young_birch": 2,
+    "aspen": 2
+   },
+   "dye": "silver"
+  }
+ },
+ {
+  "id": "blossom_birch",
+  "base": "birch_forest",
+  "trees": {
+   "gap": 9,
+   "bushes": 0.3,
+   "species": {
+    "tall_birch": 5,
+    "young_birch": 2
+   },
+   "dye": "cherry"
+  }
+ },
+ {
+  "id": "gloom_hollow",
+  "base": "dark_forest",
+  "h": [
+   0,
+   1
+  ],
+  "trees": {
+   "gap": 11,
+   "bushes": 1,
+   "species": {
+    "mushroom": 3,
+    "twisted_oak": 3
+   }
+  }
+ },
+ {
+  "id": "jacaranda_gloom",
+  "base": "dark_forest",
+  "h": [
+   -1,
+   0.4
+  ],
+  "trees": {
+   "gap": 10,
+   "bushes": 1,
+   "species": {
+    "twisted_oak": 5,
+    "willow": 1
+   },
+   "dye": "jacaranda"
+  }
+ },
+ {
+  "id": "blue_spruce_taiga",
+  "base": "taiga",
+  "trees": {
+   "gap": 9,
+   "bushes": 0.4,
+   "species": {
+    "tall_spruce": 6
+   }
+  }
+ },
+ {
+  "id": "travertine_coast",
+  "base": "beach",
+  "t": [
+   9,
+   9
+  ]
+ },
+ {
+  "id": "exposed_rabbit_holes",
+  "base": "forest",
+  "t": [
+   9,
+   9
+  ],
+  "trees": {
+   "gap": 14,
+   "bushes": 0.5,
+   "species": {
+    "oak": 3
+   }
+  }
+ },
+ {
+  "id": "waterside_taiga",
+  "base": "taiga",
+  "t": [
+   9,
+   9
+  ],
+  "trees": {
+   "gap": 9,
+   "bushes": 0.9,
+   "species": {
+    "tall_spruce": 7,
+    "redwood": 1
+   }
+  }
+ },
+ {
+  "id": "tall_spruce_forest",
+  "base": "taiga",
+  "trees": {
+   "gap": 6,
+   "bushes": 0,
+   "species": {
+    "umbrella_spruce": 1
+   }
+  }
+ },
+ {
+  "id": "bamboo_roads",
+  "base": "forest",
+  "t": [
+   -0.15,
+   0.55
+  ],
+  "h": [
+   -0.1,
+   1
+  ],
+  "trees": {
+   "gap": 1000,
+   "bushes": 0,
+   "species": {}
+  }
+ },
+ {
+  "id": "larch_highland",
+  "base": "taiga",
+  "e": [
+   -1,
+   0.1
+  ],
+  "trees": {
+   "gap": 13,
+   "bushes": 0.5,
+   "species": {
+    "tall_spruce": 5,
+    "wind_pine": 1
+   },
+   "dye": "larch"
+  }
+ },
+ {
+  "id": "cedar_cathedral",
+  "base": "old_growth_pine_taiga",
+  "trees": {
+   "gap": 16,
+   "bushes": 2,
+   "species": {
+    "redwood": 6,
+    "cypress": 2
+   }
+  }
+ },
+ {
+  "id": "cypress_vale",
+  "base": "old_growth_spruce_taiga",
+  "trees": {
+   "gap": 9,
+   "bushes": 0.6,
+   "species": {
+    "cypress": 6,
+    "stone_pine": 1
+   }
+  }
+ },
+ {
+  "id": "frosted_silver_forest",
+  "base": "snowy_taiga",
+  "trees": {
+   "gap": 10,
+   "bushes": 0.2,
+   "species": {
+    "snowy_spruce": 4,
+    "tall_spruce": 2,
+    "aspen": 2
+   },
+   "dye": "silver"
+  }
+ },
+ {
+  "id": "emerald_rainforest",
+  "base": "jungle",
+  "h": [
+   0.1,
+   1
+  ],
+  "trees": {
+   "gap": 9,
+   "bushes": 2.5,
+   "species": {
+    "kapok": 3,
+    "vine_tree": 4
+   }
+  }
+ },
+ {
+  "id": "orchid_jungle",
+  "base": "jungle",
+  "trees": {
+   "gap": 13,
+   "bushes": 1.5,
+   "species": {
+    "kapok": 2,
+    "vine_tree": 3,
+    "palm": 2,
+    "weeping_cherry": 1
+   }
+  }
+ },
+ {
+  "id": "palm_lowland",
+  "base": "sparse_jungle",
+  "trees": {
+   "gap": 19,
+   "bushes": 1.2,
+   "species": {
+    "palm": 6,
+    "vine_tree": 1
+   }
+  }
+ },
+ {
+  "id": "golden_savanna",
+  "base": "savanna",
+  "h": [
+   -1,
+   -0.1
+  ],
+  "trees": {
+   "gap": 36,
+   "bushes": 0.6,
+   "species": {
+    "acacia": 5,
+    "baobab": 1
+   }
+  }
+ },
+ {
+  "id": "crimson_savanna",
+  "base": "savanna",
+  "trees": {
+   "gap": 28,
+   "bushes": 0.8,
+   "species": {
+    "acacia": 4,
+    "stone_pine": 2
+   },
+   "dye": "crimson"
+  }
+ },
+ {
+  "id": "baobab_plateau",
+  "base": "savanna_plateau",
+  "trees": {
+   "gap": 30,
+   "bushes": 0.5,
+   "species": {
+    "baobab": 4,
+    "acacia": 2
+   }
+  }
+ },
+ {
+  "id": "thorn_scrub",
+  "base": "windswept_savanna",
+  "trees": {
+   "gap": 22,
+   "bushes": 2.5,
+   "species": {
+    "acacia": 2
+   }
+  }
+ },
+ {
+  "id": "desert_scrub",
+  "base": "desert",
+  "h": [
+   -0.2,
+   1
+  ],
+  "trees": {
+   "gap": 46,
+   "bushes": 1.4,
+   "species": {
+    "palm": 1
+   }
+  }
+ },
+ {
+  "id": "dune_sea",
+  "base": "desert",
+  "h": [
+   -1,
+   0
+  ]
+ },
+ {
+  "id": "painted_mesa",
+  "base": "badlands"
+ },
+ {
+  "id": "juniper_mesa",
+  "base": "wooded_badlands"
+ },
+ {
+  "id": "willow_mire",
+  "base": "swamp",
+  "t": [
+   -0.45,
+   0.55
+  ],
+  "trees": {
+   "gap": 15,
+   "bushes": 1.4,
+   "species": {
+    "willow": 6
+   },
+   "dye": "silver"
+  }
+ },
+ {
+  "id": "blackwater_bog",
+  "base": "swamp",
+  "trees": {
+   "gap": 20,
+   "bushes": 1,
+   "species": {
+    "twisted_oak": 2,
+    "mushroom": 1
+   }
+  }
+ },
+ {
+  "id": "turquoise_mangroves",
+  "base": "mangrove_swamp",
+  "trees": {
+   "gap": 11,
+   "bushes": 0.4,
+   "species": {
+    "mangrove": 8,
+    "palm": 1
+   }
+  }
+ },
+ {
+  "id": "palm_coast",
+  "base": "beach",
+  "t": [
+   -0.15,
+   1
+  ],
+  "trees": {
+   "gap": 22,
+   "bushes": 0,
+   "species": {
+    "palm": 1
+   }
+  }
+ },
+ {
+  "id": "alpine_meadow",
+  "base": "meadow",
+  "trees": {
+   "gap": 46,
+   "bushes": 0.5,
+   "species": {
+    "cypress": 2,
+    "tall_spruce": 1
+   }
+  }
+ },
+ {
+  "id": "tulip_meadow",
+  "base": "meadow",
+  "t": [
+   -0.15,
+   1
+  ],
+  "trees": {
+   "gap": 50,
+   "bushes": 0.5,
+   "species": {
+    "cherry": 1,
+    "aspen": 1
+   }
+  }
+ },
+ {
+  "id": "granite_moor",
+  "base": "windswept_hills",
+  "trees": {
+   "gap": 30,
+   "bushes": 1,
+   "species": {
+    "wind_pine": 3
+   }
+  }
+ },
+ {
+  "id": "stone_pine_heights",
+  "base": "windswept_forest",
+  "trees": {
+   "gap": 14,
+   "bushes": 0.8,
+   "species": {
+    "stone_pine": 6,
+    "wind_pine": 2
+   }
+  }
+ },
+ {
+  "id": "plum_blossom_vale",
+  "base": "cherry_grove",
+  "trees": {
+   "gap": 16,
+   "bushes": 0.3,
+   "species": {
+    "cherry": 4,
+    "weeping_cherry": 3
+   },
+   "dye": "jacaranda"
+  }
+ },
+ {
+  "id": "frozen_larch_grove",
+  "base": "grove",
+  "trees": {
+   "gap": 11,
+   "bushes": 0,
+   "species": {
+    "snowy_spruce": 2,
+    "tall_spruce": 3
+   },
+   "dye": "larch"
+  }
+ },
+ {
+  "id": "lichen_crags",
+  "base": "stony_peaks"
+ },
+ {
+  "id": "coral_lagoon",
+  "base": "warm_ocean"
+ },
+ {
+  "id": "turquoise_shallows",
+  "base": "lukewarm_ocean"
+ },
+ {
+  "id": "jade_sea",
+  "base": "ocean"
+ },
+ {
+  "id": "steel_sea",
+  "base": "cold_ocean"
+ },
+ {
+  "id": "emerald_river",
+  "base": "river",
+  "t": [
+   -0.15,
+   1
+  ]
+ },
+ {
+  "id": "glacier_melt_river",
+  "base": "river",
+  "t": [
+   -1,
+   -0.15
+  ]
+ },
+ {
+  "id": "bonsai_isles",
+  "base": "lukewarm_ocean",
+  "trees": {
+   "gap": 1000,
+   "bushes": 0,
+   "species": {},
+   "great": "isles"
+  }
+ },
+ {
+  "id": "windswept_shore",
+  "base": "beach",
+  "t": [
+   -0.45,
+   1
+  ],
+  "trees": {
+   "gap": 24,
+   "bushes": 0,
+   "species": {
+    "sway": 9,
+    "shore_rock": 1
+   }
+  }
+ },
+ {
+  "id": "kyonite",
+  "base": "snowy_plains",
+  "trees": {
+   "gap": 48,
+   "bushes": 0,
+   "species": {
+    "frost_small": 1
+   },
+   "great": "frost_great"
+  }
+ },
+ {
+  "id": "lilac_field",
+  "base": "plains",
+  "e": [
+   0.3,
+   1
+  ],
+  "trees": {
+   "gap": 1000,
+   "bushes": 0,
+   "species": {},
+   "great": "jacaranda"
+  }
+ },
+ {
+  "id": "crystal_grotto",
+  "base": "lush_caves"
+ }
+]

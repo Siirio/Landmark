@@ -1,0 +1,13 @@
+{
+ "values": [
+  {
+   "id": "landmark:glacier",
+   "required": false
+  },
+  "landmark:frost_barrens",
+  "landmark:silver_tundra",
+  "landmark:frosted_silver_forest",
+  "landmark:frozen_larch_grove",
+  "landmark:kyonite"
+ ]
+}

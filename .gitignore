@@ -1,0 +1,8 @@
+build/
+.gradle/
+logs/
+src/main/resources/data/landmark/scenes/
+src/main/resources/data/landmark/worldgen/biome/
+src/main/resources/data/landmark/variants.json
+src/main/resources/data/landmark/worldgen/configured_feature/deco_*.json
+src/main/resources/data/landmark/worldgen/placed_feature/deco_*.json

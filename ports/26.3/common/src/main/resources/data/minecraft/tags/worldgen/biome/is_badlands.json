@@ -1,0 +1,14 @@
+{
+ "values": [
+  {
+   "id": "landmark:red_canyon",
+   "required": false
+  },
+  {
+   "id": "landmark:badlands",
+   "required": false
+  },
+  "landmark:painted_mesa",
+  "landmark:juniper_mesa"
+ ]
+}

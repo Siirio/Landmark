@@ -1,0 +1,1691 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Extreme real terrain preview</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#0d1117;font:13px system-ui,sans-serif;color:#e6edf3}
+  #ui{position:fixed;left:10px;top:10px;width:300px;max-height:calc(100vh - 40px);overflow:auto;background:#161b22e8;border:1px solid #30363d;border-radius:8px;padding:10px}
+  #ui button{background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:5px;padding:5px 8px;margin:0 4px 4px 0;cursor:pointer}
+  #ui button.on{background:#1f6feb;border-color:#1f6feb}
+  #ui label{display:block;margin-top:6px}
+  #ui input{width:100%}
+  #info{margin-top:8px;color:#9da7b3;line-height:1.4}
+  #groups summary{cursor:pointer;margin:4px 0;font-weight:600}
+  #cats button{display:block;width:100%;text-align:left;margin:0 0 3px;padding:3px 8px}
+  #list{margin:8px 0;border-top:1px solid #30363d;border-bottom:1px solid #30363d;padding:4px 0}
+  #ui #list label{margin:2px 0;cursor:pointer}
+  #ui #list input{width:auto}
+  #picks{width:100%;box-sizing:border-box;background:#0d1117;color:#e6edf3;border:1px solid #30363d;border-radius:5px;padding:4px}
+  #mix{display:grid;grid-template-columns:1fr 1fr}
+  #ui #mix label{margin:1px 0;cursor:pointer}
+  #ui #mix input{width:auto}
+  #ui select{width:100%;background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:5px;padding:3px}
+  #groups button,#more button{display:block;width:100%;text-align:left;margin:0 0 3px;padding:3px 8px}
+</style>
+</head>
+<body>
+<div id="ui">
+  <a href="trees.html" style="color:#58a6ff">Trees and forests →</a><br><b>Landforms</b> (tick the ones you want)<div id="groups"></div><div id="cats"></div><details><summary>Landforms 101–128</summary><div id="more"></div></details><div style="margin-top:8px"><button id="surprise">Surprise me</button><button id="save">Save this combo</button></div>
+<label>Biome <select id="biome"></select></label><div style="margin-top:6px">Mix in:</div><div id="mix"></div><div id="list"></div><input id="picks" readonly placeholder="Your picks appear here"><details><summary>First six scenes</summary><div id="scenes"></div></details>
+  <label>Cut off the top<input id="cy" type="range" min="20" max="224" step="3" value="224"></label>
+  <label>Cut off the front<input id="cz" type="range" min="20" max="224" step="3" value="224"></label>
+  <label>Height <span id="vh"></span><input id="h" type="range" min="0.4" max="1.6" step="0.1" value="1"></label>
+  <label>Ruggedness <span id="vt"></span><input id="t" type="range" min="0.2" max="2" step="0.1" value="1"></label>
+  <label>Amount <span id="va"></span><input id="a" type="range" min="0.3" max="2" step="0.1" value="1"></label>
+  <label>Thickness <span id="vw"></span><input id="w" type="range" min="0.5" max="2" step="0.1" value="1"></label>
+  <button id="seed" style="margin-top:8px">New seed</button>
+  <div id="info">Loading…</div>
+</div>
+<script type="module">
+
+// 1 voxel = 2 blocks. World range matches Larion: y -128..512; the preview shows y 0..448 over 448x448 blocks.
+const N=224, H=224, B=2, SEA=Math.round(63/B);
+const grid=new Uint8Array(N*H*N);
+const idx=(x,y,z)=>x+N*(z+N*y);
+let seed=7, rnd;
+const mulberry=a=>()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const hash=(x,z)=>{let h=(x*374761393+z*668265263+seed*1442695041)|0;h=Math.imul(h^(h>>>13),1274126177);return((h^(h>>>16))>>>0)/4294967296};
+const smooth=t=>t*t*(3-2*t);
+function noise(x,z){const xi=Math.floor(x),zi=Math.floor(z),u=smooth(x-xi),v=smooth(z-zi);
+  const a=hash(xi,zi),b=hash(xi+1,zi),c=hash(xi,zi+1),d=hash(xi+1,zi+1);
+  return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v}
+const fbm=(x,z)=>noise(x,z)*.57+noise(x*2.1,z*2.1)*.29+noise(x*4.3,z*4.3)*.14;
+
+// materials
+const M={grass:1,dirt:2,granite:3,graniteD:4,sandA:5,snow:6,sand:7,water:8,sandB:9,sandC:10,redA:11,redB:12,redC:13,redD:14,forest:15,wood:16,roof:17,leaf:18,leaf2:19,scree:20,ice:21,lime:22,limeD:23,dry:24};
+const COL=[0,0x748a48,0x7a5c42,0x9b958d,0x7b7772,0xb7a487,0xf0f4f8,0xcdbb8e,0x2f6c7a,0x9d8a70,0xc9b27e,0xa9573a,0xc47a4b,0x88452f,0xd19a68,0x54703a,0x6e5134,0x9a3b32,0x2f4c2c,0x45663a,0x8f877b,0xb4d4e4,0xb9b7ab,0x8e8e85,0x9a9355];
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const ss=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)};
+const mix=(a,b,t)=>a+(b-a)*t;
+function grad(x,z){const xi=Math.floor(x),zi=Math.floor(z),fx=x-xi,fz=z-zi,u=smooth(fx),v=smooth(fz);
+  const a=hash(xi,zi),b=hash(xi+1,zi),c=hash(xi,zi+1),d=hash(xi+1,zi+1),k=a-b-c+d;
+  return[a+(b-a)*u+(c-a)*v+k*u*v,6*fx*(1-fx)*(b-a+k*v),6*fz*(1-fz)*(c-a+k*u)]}
+// fbm that damps detail on steep slopes: gives gullies and ridges like eroded rock, computable per point (no simulation)
+function eroded(x,z,oct,er){let s=0,a=.5,dx=0,dz=0,px=x,pz=z;
+  for(let i=0;i<oct;i++){const n=grad(px,pz);dx+=n[1];dz+=n[2];s+=a*n[0]/(1+er*(dx*dx+dz*dz));a*=.5;const t=px*1.6-pz*1.2;pz=px*1.2+pz*1.6;px=t}
+  return s}
+function ridged(x,z,oct){let s=0,a=.5,w=1;for(let i=0;i<oct;i++){let n=1-Math.abs(noise(x,z)*2-1);n*=n*w;w=clamp(n*2,0,1);s+=a*n;a*=.5;x=x*2.03+17;z=z*2.03+31}return s}
+
+const inb=(x,y,z)=>x>=0&&x<N&&z>=0&&z<N&&y>=0&&y<H;
+const get=(x,y,z)=>inb(x,y,z)?grid[idx(x,y,z)]:0;
+const put=(x,y,z,m)=>{if(inb(x,y,z))grid[idx(x,y,z)]=m};
+// horizontal rock layers, slightly tilted and wavy
+const layers=(mats,th)=>(x,y,z)=>{const s=(y+noise(x/40,z/40)*7+x*.03)/th;const i=Math.floor(s);return mats[Math.floor(hash(i,91)*mats.length)]};
+// one rock rule per family: beds of fixed order and thickness, gently waved, so a wall reads as geology, not litter
+const beds=(...seq)=>{const p=seq.reduce((s,b)=>s+b[1],0);return(x,y,z)=>{let s=((y+noise(x/40,z/40)*4)|0)%p;for(const[m,t]of seq)if((s-=t)<0)return m;return seq[0][0]}};
+const granite=beds([M.granite,14],[M.graniteD,6]);
+const strataR=beds([M.redC,5],[M.redB,5],[M.redA,6],[M.redD,2]), strataS=beds([M.sandA,9],[M.sandB,4],[M.sandA,7],[M.sandC,3]), strataL=beds([M.lime,13],[80,3]);
+
+function column(x,z,h,mat){for(let y=0;y<=h&&y<H;y++)grid[idx(x,y,z)]=mat(x,y,z)}
+// build terrain from a height function, then skin it by steepness and altitude
+function terrain(fn,o){
+  const hm=new Float32Array(N*N);
+  for(let z=0;z<N;z++)for(let x=0;x<N;x++)hm[x+N*z]=clamp(fn(x,z),2,H-3);
+  const at=(x,z)=>hm[clamp(x|0,0,N-1)+N*clamp(z|0,0,N-1)];
+  for(let z=0;z<N;z++)for(let x=0;x<N;x++){
+    const h=Math.round(at(x,z));column(x,z,h,o.rock);
+    const slope=Math.max(Math.abs(at(x+1,z)-at(x-1,z)),Math.abs(at(x,z+1)-at(x,z-1)))/2;
+    const jit=hash(x*3,z*5)*5;
+    let top=null;
+    if(o.snow&&h+jit+noise(x/14,z/14)*16>o.snow&&slope<1.9)top=M.snow;
+    else if(h<=o.water+1&&slope<1.5)top=o.shore??M.sand;
+    else if(slope<(o.green??1.2)&&h<(o.treeline??H))top=o.top;
+    else if(slope<2&&o.scree)top=M.scree;
+    if(top){put(x,h,z,top);if(top===o.top)for(let d=1;d<3;d++)put(x,h-d,z,M.dirt)}
+    for(let y=h+1;y<=o.water;y++)put(x,y,z,M.water);
+  }
+  return{at,slope:(x,z)=>Math.max(Math.abs(at(x+1,z)-at(x-1,z)),Math.abs(at(x,z+1)-at(x,z-1)))/2};
+}
+function tree(x,y,z,size,pine){
+  const m=hash(x,z*7)<.5?M.leaf:M.leaf2;
+  if(pine){for(let i=0;i<size;i++){const r=Math.round((size-i)/size*1.4);
+      for(let a=-r;a<=r;a++)for(let b=-r;b<=r;b++)if(Math.abs(a)+Math.abs(b)<=r)put(x+a,y+2+i,z+b,m)}
+    put(x,y+1,z,M.wood)}
+  else{const r=size/2;for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++)for(let c=0;c<=2;c++)if(a*a+b*b+(c-1)*(c-1)*2<=r*r+.5&&!get(x+a,y+1+c,z+b))put(x+a,y+1+c,z+b,m)}
+}
+// trees wherever there is soil, clumped by a density noise
+function forest(on,{density=.09,pine=true,max=H,size=4}){
+  if(biome!=='Original')return;
+  const list=[];
+  for(let z=2;z<N-2;z++)for(let x=2;x<N-2;x++){
+    if(hash(x*13+5,z*29+11)>density*ss(.3,.62,noise(x/18,z/18))*2)continue;
+    for(let y=Math.min(H-10,max);y>0;y--){const v=grid[idx(x,y,z)];if(v){if(on.includes(v))list.push([x,y,z]);break}}
+  }
+  for(const[x,y,z]of list)tree(x,y,z,2+(hash(x,z)*(size-1)|0),pine);
+}
+// a single rock tower: fluted outline, ledges, narrow waist near the base
+function pillar(cx,cz,y0,tall,R,o){
+  const top=Math.min(H-8,y0+tall)|0;
+  for(let y=Math.max(1,y0-6);y<=top;y++){
+    const t=clamp((y-y0)/(top-y0),0,1);
+    const ledge=noise(y/5+cx,cz*.3)>.66?-.18:0;
+    const rr=R*(1.18-.3*ss(0,.25,t)+.12*ss(.8,1,t)+ledge+(noise(y/13+cz,cx*.7)-.5)*.35);
+    const E=Math.ceil(rr*1.5);
+    for(let oz=-E;oz<=E;oz++)for(let ox=-E;ox<=E;ox++){
+      const d=Math.hypot(ox,oz),a=Math.atan2(oz,ox);
+      const flute=(noise(a*3+cx,y/45)-.5)*.6+(noise(a*9+cz,y/18)-.5)*.22;
+      if(d<=rr*(1+flute*o.rough))put(cx+ox|0,y,cz+oz|0,o.rock(cx+ox,y,cz+oz));
+    }
+  }
+  for(let oz=-R*1.6|0;oz<=R*1.6;oz++)for(let ox=-R*1.6|0;ox<=R*1.6;ox++)
+    for(let y=top;y>y0+8;y--){const X=cx+ox|0,Z=cz+oz|0;
+      if(get(X,y,Z)&&!get(X,y+1,Z)){put(X,y,Z,M.forest);break}}
+}
+function ball(cx,cy,cz,r,mat){
+  for(let y=Math.max(0,Math.floor(cy-r));y<=Math.min(H-1,Math.ceil(cy+r));y++)
+  for(let z=Math.max(0,Math.floor(cz-r));z<=Math.min(N-1,Math.ceil(cz+r));z++)
+  for(let x=Math.max(0,Math.floor(cx-r));x<=Math.min(N-1,Math.ceil(cx+r));x++)
+    if((x-cx)**2+(y-cy)**2+(z-cz)**2<=r*r) grid[idx(x,y,z)]=typeof mat==='function'?mat(x,y,z):mat;
+}
+// a tube along path(t), t in 0..1, with radius rad(t)
+function tube(path,rad,mat,len){
+  const steps=Math.max(8,Math.ceil(len*1.2));
+  for(let i=0;i<=steps;i++){const t=i/steps,p=path(t);ball(p[0],p[1],p[2],Math.max(.7,rad(t)),mat)}
+}
+function spots(count,margin,minDist){
+  const out=[];
+  for(let i=0;i<count*40&&out.length<count;i++){
+    const x=margin+rnd()*(N-2*margin),z=margin+rnd()*(N-2*margin);
+    if(out.every(p=>(p[0]-x)**2+(p[1]-z)**2>minDist*minDist))out.push([x,z]);
+  }
+  return out;
+}
+
+const SCENES={
+  'Stone pillars':{text:'Like Zhangjiajie, China: sandstone towers up to 250 blocks over a river valley.',make(P){
+    const river=z=>N*.5+Math.sin(z/34+seed)*28+Math.sin(z/13)*7;
+    const g=terrain((x,z)=>{const d=Math.abs(x-river(z));return SEA-3+ss(2,22,d)*7+eroded(x/45,z/45,5,P.t)*34*ss(10,60,d)},
+      {water:SEA,top:M.forest,rock:strataS,green:1.6});
+    const rock=strataS;
+    for(const[x,z]of spots(Math.round(55*P.a),12,15)){
+      if(Math.abs(x-river(z))<16)continue;
+      const cl=noise(x/55,z/55);if(cl<.34)continue;
+      const tall=(14+cl*48+rnd()*rnd()*70)*P.h,R=(3.5+rnd()*rnd()*11)*P.w,y0=g.at(x,z)|0;
+      pillar(x,z,y0,tall,R,{rock,rough:P.t});
+      for(let k=0;k<2;k++)if(rnd()<.65){const a=rnd()*6.28;pillar(x+Math.cos(a)*R*1.25,z+Math.sin(a)*R*1.25,y0,tall*(.35+rnd()*.5),R*.6,{rock,rough:P.t})}
+    }
+    forest([M.forest,M.grass],{density:.22,size:4});
+  }},
+  'Granite spires':{text:'Like Fitz Roy, Patagonia: blade peaks, snowfields, a glacial lake and pine forest.',make(P){
+    const g=terrain((x,z)=>{
+      const wx=x+(noise(x/30,z/30)-.5)*22,wz=z+(noise(x/30+9,z/30)-.5)*22;
+      const spine=Math.exp(-(((wz-N*.38-Math.sin(wx/40)*16)/(34*P.w))**2));
+      const r=ridged(wx/46+seed,wz/46,6);
+      let h=SEA-4+eroded(x/60,z/60,6,P.t)*46+spine*(36+r*105)*P.h;
+      const needles=ss(.66-.1*P.a,.9,noise(wx/11,wz/17))*spine**3;
+      h+=needles*62*P.h+(ridged(x/11,z/11,3)-.4)*14*spine*P.t;
+      const lake=Math.hypot(x-N*.55,(z-N*.74)*1.5);
+      return mix(SEA-9,h,ss(18,52,lake));
+    },{water:SEA,top:M.grass,rock:granite,snow:SEA+78,scree:true,green:1.3,treeline:SEA+38,shore:M.scree});
+    forest([M.grass],{density:.16,max:SEA+38,size:5});
+  }},
+  'Deep meanders':{text:'Like the Goosenecks in Utah: a river looping through a 250-block layered canyon.',make(P){
+    const path=[];for(let i=0;i<=700;i++){const s=i/700*(N+60)-30;
+      path.push([N/2+Math.sin(s/(17/P.a)+seed)*52+Math.sin(s/9)*7,s+Math.sin(s/(17/P.a)*2+seed)*13])}
+    const rim=SEA+95*P.h,rock=strataR;
+    terrain((x,z)=>{
+      const wx=x+(noise(x/14,z/14)-.5)*13*P.t,wz=z+(noise(x/14+5,z/14)-.5)*13*P.t;
+      let d=1e9;for(let i=0;i<path.length;i+=2){const a=path[i],q=(a[0]-wx)**2+(a[1]-wz)**2;if(q<d)d=q}
+      d=Math.sqrt(d)-(ridged(x/22,z/22,4)-.45)*22*P.t;
+      const k=clamp((d-4)/(34*P.w),0,1),steps=5,s=k*steps,t=(Math.floor(s)+ss(.62,1,s%1))/steps;
+      const floor=SEA-3+ss(3,8,d)*5;
+      return mix(floor,rim+eroded(x/50,z/50,5,1)*22,k>=1?1:t*.82+ss(.0,1,k)*.18);
+    },{water:SEA,top:M.dry,rock,green:.9,shore:M.sand});
+    for(let i=0;i<260;i++){const x=rnd()*N|0,z=rnd()*N|0;for(let y=H-8;y>0;y--)if(get(x,y,z)){if(get(x,y,z)===M.dry||get(x,y,z)===M.sand)tree(x,y,z,2,false);break}}
+  }},
+  'Fjord':{text:'Like Norway: a sea channel between 300-block walls, hanging valleys and waterfalls.',make(P){
+    const mid=z=>N*.5+Math.sin(z/44+seed)*30+Math.sin(z/19)*9;
+    const g=terrain((x,z)=>{
+      const d=Math.abs(x-mid(z)+(noise(x/17,z/17)-.5)*14*P.t);
+      const wall=ss(19*P.w,54*P.w,d)**.8;
+      const plateau=SEA+(68+eroded(x/52,z/52,6,P.t)*75)*P.h;
+      const side=Math.exp(-(((z-N*.62+(noise(x/20,3)-.5)*14)/9)**2))+Math.exp(-(((z-N*.28)/7)**2));
+      const bench=(ridged(x/24,z/24,4)-.4)*24*P.t*wall*(1-ss(.8,1,wall));
+      return mix(SEA-22,plateau,wall)+bench-side*34*ss(30,50,d);
+    },{water:SEA,top:M.grass,rock:granite,snow:SEA+132,scree:false,green:2.6,treeline:SEA+112,shore:M.graniteD});
+    forest([M.grass],{density:.24,max:SEA+112,size:4});
+    // green hanging on the cliff faces
+    for(let z=0;z<N;z++)for(let x=1;x<N-1;x++){const h=g.at(x,z)|0,low=Math.min(g.at(x-1,z),g.at(x+1,z))|0;
+      for(let y=Math.max(SEA+2,low);y<=Math.min(h,SEA+95);y++)if(get(x,y,z)&&noise(x/6+z/23,y/11)*.6+noise(z/9,y/5)*.4>.56)put(x,y,z,hash(x+y,z)<.6?M.forest:M.leaf2)}
+    for(const[zz,side]of[[N*.62,-1],[N*.28,1],[N*.83,-1]].slice(0,Math.round(2*P.a))){
+      const z=zz|0;let x=Math.round(mid(z)+side*50),prev=null;
+      for(;x>5&&x<N-5&&g.at(x,z)>SEA;x-=side){
+        const h=g.at(x,z)|0;if(prev===null)prev=h;
+        for(let w=0;w<2;w++){for(let y=h;y<=prev;y++)put(x,y,z+w,M.snow);put(x,h,z+w,M.water)}prev=h}
+    }
+  }},
+  'Karst and sinkhole':{text:'Like Guilin and the Xiaozhai tiankeng: jungle towers and a 200-block collapse pit.',make(P){
+    const hx=N*.6,hz=N*.56,R=30*P.w;
+    const g=terrain((x,z)=>{
+      const wx=x+(noise(x/12,z/12)-.5)*10*P.t,wz=z+(noise(x/12+3,z/12)-.5)*10*P.t;
+      const c=noise(wx/(19/Math.sqrt(P.a)),wz/(19/Math.sqrt(P.a)));
+      let h=SEA+24+eroded(x/40,z/40,5,P.t)*16+ss(.62,.85,c)**.6*(30+noise(x/50,z/50)*60)*P.h*ss(R+4,R+44,Math.hypot(x-hx,z-hz));
+      const river=Math.abs(x-N*.2-Math.sin(z/27+seed)*19);
+      h=mix(SEA-4,h,ss(5,17,river));
+      const d=Math.hypot(wx-hx,wz-hz)+(ridged(x/13,z/13,3)-.5)*9;
+      if(d<R+5)h=Math.min(h,mix(SEA-26*P.h,h,ss(R-5,R+5,d))+(d<R-4?eroded(x/9,z/9,3,1)*13:0));
+      return h;
+    },{water:SEA,top:M.forest,rock:strataL,green:2.1});
+    for(let y=4;y<=SEA;y++)for(let z=0;z<N;z++)for(let x=0;x<N;x++)
+      if(grid[idx(x,y,z)]===M.water&&Math.hypot(x-hx,z-hz)<R+6&&y>SEA-20)grid[idx(x,y,z)]=0;
+    forest([M.forest],{density:.3,pine:false,size:5});
+  }},
+  'Sea cliffs':{text:'Like Etretat and the Faroes: wall cliffs, natural arches and lone sea stacks.',make(P){
+    const coast=x=>N*.52+Math.sin(x/31+seed)*19+(ridged(x/27,seed,4)-.4)*46*P.t;
+    const g=terrain((x,z)=>{
+      const d=coast(x)-z+(noise(x/8,z/8)-.5)*8;
+      const land=SEA+(48+eroded(x/44,z/44,6,P.t)*56+Math.max(0,d)*.22)*P.h;
+      return mix(SEA-16+noise(x/9,z/9)*5,land,ss(-1,5,d));
+    },{water:SEA,top:M.grass,rock:strataL,green:1.3,shore:M.scree});
+    const rock=strataL;
+    const n=Math.round(4*P.a);
+    for(let i=0;i<n;i++){
+      const x=Math.round(22+(i+.2+rnd()*.6)*(N-44)/n),c=coast(x);
+      const z1=c+24+rnd()*18,tall=(34+rnd()*26)*P.h,half=(4+rnd()*3)*P.w;
+      // a headland fin running out to sea, with an arch worn through it
+      for(let z=c-6|0;z<=z1;z++)for(let o=-half-3|0;o<=half+3;o++){
+        const wob=(noise(z/5,o/3+i)-.5)*4;if(Math.abs(o+wob)>half)continue;
+        const top=SEA+tall*(1-.18*ss(c,z1,z))+(noise((x+o)/7,z/7)-.5)*9;
+        const am=(c+z1)/2+3,aw=(z1-c)*.3;
+        for(let y=SEA-10;y<=top;y++){
+          const e=((z-am)/aw)**2+((y-SEA)/(tall*.62))**2;
+          put(x+o,y,z,e<1?(y<=SEA?M.water:0):y>=top-1?M.grass:rock(x+o,y,z));
+        }
+      }
+      pillar(x+(rnd()-.5)*26,z1+10+rnd()*20,SEA-8,tall*.8+8,(3+rnd()*4)*P.w,{rock,rough:P.t});
+    }
+    forest([M.grass],{density:.025,size:3});
+  }},
+};
+
+COL.push(0xe9e3d3,0x45464d,0x585960,0xb9503a,0xd99a3e,0xd8c48a,0x6f948a,0x86506e); // 25..32
+Object.assign(M,{trav:25,bas:26,bas2:27,r1:28,r2:29,r3:30,r4:31,r5:32});
+
+// noisy ellipsoid; flat cuts the top and bottom to make slab-like stones
+function stone(cx,cy,cz,rx,ry,rz,mat,rough=.18,flat=1){
+  for(let y=Math.floor(cy-ry*1.3);y<=cy+ry*1.3;y++)for(let z=Math.floor(cz-rz*1.3);z<=cz+rz*1.3;z++)for(let x=Math.floor(cx-rx*1.3);x<=cx+rx*1.3;x++){
+    if(Math.abs(y-cy)>ry*flat)continue;
+    const d=Math.hypot((x-cx)/rx,(y-cy)/ry,(z-cz)/rz)+(noise(x/6+y/9,z/6)-.5)*rough*2+(noise(x/3,z/3+y/4)-.5)*rough;
+    if(d<1)put(x,y,z,typeof mat==='function'?mat(x,y,z):mat);
+  }
+}
+const valley=(amp,sc)=>(x,z)=>SEA+3+eroded(x/sc,z/sc,5,1)*amp;
+function village(cx,cz,n){
+  for(let i=0;i<n;i++){const x=cx+(rnd()-.5)*44|0,z=cz+(rnd()-.5)*26|0;let y=H-2;while(y>0&&!get(x,y,z))y--;
+    if(get(x,y,z)===M.water)continue;
+    for(let a=0;a<4;a++)for(let b=0;b<3;b++){put(x+a,y+1,z+b,M.trav);put(x+a,y+2,z+b,M.trav);put(x+a,y+3,z+b,M.roof)}put(x+1,y+4,z+1,M.roof);put(x+2,y+4,z+1,M.roof)}
+}
+
+const CATS={
+'Stacked and balanced stones':{shown:'Giant cairns',text:'Boulders the size of buildings stacked into towers up to 250 blocks.',cam:{yaw:.8,pitch:.34,ty:50},
+ ideas:['Giant cairn valley','One boulder balanced on a needle tip','Pancake stacks of flat slabs','Table rock: a whole meadow on one thin leg','Boulder wedged between two peaks','Inverted pyramid rock on its point','Domino row of leaning monoliths','Pebble beach with house-sized pebbles','Dolmen mountains: a peak resting on three peaks','Rocking stone over a waterfall'],
+ make(P){
+  const g=terrain(valley(34,46),{water:SEA,top:M.grass,rock:granite,green:1.5});
+  for(const[x,z]of spots(Math.round(9*P.a),26,40)){
+    let y=g.at(x,z)-3,r=(11+rnd()*11)*P.w,ox=x,oz=z;const n=3+(rnd()*5|0);
+    for(let i=0;i<n&&y<H-20;i++){
+      const ry=r*(.38+rnd()*.38)*P.h,mat=[M.granite,M.graniteD,M.cobble][rnd()*3|0];
+      y+=ry*.78;const foot=y-ry*.45;// every boulder is one stone, mossy only underneath
+      stone(ox,y,oz,r,ry,r*(.75+rnd()*.35),(a,b,c)=>b<foot?M.mcobble:mat,.14*P.t,.82);
+      y+=ry*.74;ox+=(rnd()-.5)*r*.5;oz+=(rnd()-.5)*r*.5;r*=.68+rnd()*.2;
+    }
+  }
+  for(let i=0;i<130;i++){const x=rnd()*N,z=rnd()*N,s=1+rnd()*rnd()*6;stone(x,g.at(x,z)+s*.4,z,s,s*.8,s,granite)}
+  forest([M.grass],{density:.1,size:4});
+ }},
+'Holes, arches and bridges':{shown:'Window mountain',text:'A mountain wall with a 150-block hole through it and a bridge behind.',cam:{yaw:.25,pitch:.2,ty:62},
+ ideas:['Window mountain','Triple arch marching across a valley','Natural bridge with a forest on top','Honeycomb cliff full of passable holes','Mountain with a skylight shaft to a lake','Arch with a waterfall pouring from its crown','Sea cave cathedral open at both ends','Ring rock standing on edge','Tunnel river through a whole range','Sky bridge between two mesas'],
+ make(P){
+  const g=terrain((x,z)=>{
+    const c=N*.45+Math.sin(x/40+seed)*7, th=(13+ridged(x/19,z/19,4)*16*P.t)*P.w;
+    const top=(62+ridged(x/36+seed,2,4)*40+52*Math.exp(-(((x-N/2)/62)**2)))*P.h;
+    const wall=ss(th+9,th-6,Math.abs(z-c)+(noise(x/8,z/8)-.5)*9)*ss(0,34,x)*ss(0,34,N-x);
+    return valley(16,42)(x,z)+wall*top*(1+(ridged(x/13,z/13,3)-.5)*.3);
+  },{water:SEA,top:M.grass,rock:strataL,green:1.6});
+  const R=34*P.w, cy=SEA+58*P.h;
+  for(let x=0;x<N;x++)for(let y=SEA+8;y<H;y++){
+    const a=Math.atan2(y-cy,x-N/2), e=Math.hypot((x-N/2)/R,(y-cy)/(R*.92*P.h))+(noise(a*3+7,y/17)-.5)*.3+(noise(x/5,y/5)-.5)*.09;
+    if(e<1)for(let z=0;z<N;z++)if(Math.abs(z-N*.45)<60)put(x,y,z,0);
+  }
+  // a thin natural bridge behind the window
+  for(let x=N*.2|0;x<N*.8;x++){const t=(x-N*.2)/(N*.6),y=SEA+14+Math.sin(t*3.1416)*34*P.h,th=9+(Math.abs(t-.5)*2)**2*20;
+    for(let z=N*.72-14|0;z<N*.72+14;z++)for(let k=0;k<th;k++){const yy=y-k+(noise(x/6,z/6)-.5)*3|0;
+      if(Math.abs(z-N*.72)<12*P.w-k*.25+noise(x/7,3)*2)put(x,yy,z,k===0?M.forest:strataL(x,yy,z))}}
+  forest([M.grass,M.forest],{density:.14,size:4});
+ }},
+'Towers and mushroom rocks':{shown:'Capstone desert',text:'Thin red stems holding wide dark caps, up to 200 blocks.',cam:{yaw:.8,pitch:.34,ty:40},
+ ideas:['Capstone desert','Hoodoo city with street-like gaps','Mushroom rock forest you can shelter under','Termite-mound spires in savanna','Single 400-block plug tower (Devils Tower)','Twin needles leaning into each other','Chimney rocks with spiral ledges','Bottle-shaped towers with narrow necks','Drip-castle pinnacles','Monolith the size of a district in flat plains'],
+ make(P){
+  const g=terrain(valley(12,34),{water:SEA-6,top:M.redD,rock:strataR,green:1.4,shore:M.sand});
+  const rock=strataR;
+  for(const[x,z]of spots(Math.round(42*P.a),12,21)){
+    const y0=g.at(x,z)|0,big=rnd()**2,tall=(22+big*78+rnd()*14)*P.h,R=(3.2+big*4.5)*P.w;
+    for(let y=y0-3;y<y0+tall;y++){const t=(y-y0)/tall,
+      rr=R*(1.7-1.1*ss(0,.4,t)+.35*(noise(y/4.5+x,z)-.5)+.25*(noise(y/13+z,x)-.5)*P.t);
+      for(let a=-rr|0;a<=rr;a++)for(let b=-rr|0;b<=rr;b++)if(a*a+b*b<=rr*rr)put(x+a|0,y,z+b|0,rock(x+a,y,z+b))}
+    const cap=R*(1.55+rnd()*.9);
+    stone(x,y0+tall+cap*.2,z,cap,cap*.42,cap*(.75+rnd()*.3),M.redC,.2,.8);
+  }
+  for(let i=0;i<150;i++){const x=rnd()*N,z=rnd()*N;stone(x,g.at(x,z),z,1+rnd()*3,1+rnd()*2,1+rnd()*3,rock)}
+ }},
+'Cracks, rifts and pits':{shown:'Split mountain',text:'One peak broken in two, with a boulder stuck in the crack.',cam:{yaw:.15,pitch:.38,ty:55},
+ ideas:['Split mountain with a wedged boulder','Slot canyon maze with light shafts','Star-shaped rift from one centre','Sinkhole field with a lake in each','Bottomless fissure across a calm meadow','Stepped open pit that nature made','Parallel razor trenches','Caved-in cavern showing stalactites','Crater inside crater inside crater','Zigzag chasm with rope-width ledges'],
+ make(P){
+  const c=N/2, path=z=>c+Math.sin(z/29+seed)*13+(noise(z/11,seed)-.5)*17*P.t;
+  terrain((x,z)=>{
+    const wx=x+(noise(x/25,z/25)-.5)*24,d=Math.hypot(wx-c,(z-c)*1.1)/(92*P.w);
+    let h=SEA+4+eroded(x/34,z/34,5,1)*12+Math.max(0,1-d)**1.25*150*P.h*(.72+ridged(x/27,z/27,5)*.55);
+    const w=(8+ss(30,100,Math.abs(z-c))*7)*P.a**.5;
+    const cut=ss(w,w+2.5,Math.abs(x-path(z)+(noise(x/5,z/5)-.5)*4));
+    return mix(Math.min(h,SEA-2),h,cut);
+  },{water:SEA,top:M.grass,rock:granite,snow:SEA+112,scree:true,green:1.4,treeline:SEA+45});
+  const z=c+4|0;stone(path(z),SEA+86*P.h,z,13,10,11,M.sandB,.2);
+  for(const zz of[c-38,c+46]){const x0=path(zz)-13;const deck=SEA+48*P.h|0,mid=path(zz+3)|0,wall=(x,d)=>{for(let i=0;i<34;i++,x+=d){let n=0;for(let w=0;w<6;w++)if(get(x,deck-4,zz+w|0))n++;if(n===6)return x}return null},L=wall(mid,-1),R=wall(mid,1);
+    if(L===null||R===null)continue;for(let x=L-1;x<=R+1;x++){const t=(x-L)/Math.max(1,R-L),y=deck-Math.round(Math.sin(Math.max(0,Math.min(1,t))*3.14)*3);for(let w=0;w<6;w++){put(x,y,zz+w|0,M.wood);put(x,y-1,zz+w|0,M.wood)}}}
+  forest([M.grass],{density:.16,max:SEA+45,size:5});
+ }},
+'Water sculptures':{shown:'Terrace pools',text:'A white mineral hill of stepped turquoise pools and falls.',cam:{yaw:.7,pitch:.55,ty:30},
+ ideas:['Terrace pools','Waterfall ring pouring into a central hole','Hanging lake on a mesa spilling on all sides','River that splits into 100 braided threads','Staircase of crater lakes','Lagoon inside a needle circle','Geyser cones in a colored basin','Lake with stone lily pads','Fan falls down a smooth dome','Blue hole in a shallow coral shelf'],
+ make(P){
+  const c=N/2, st=Math.max(3,Math.round(8*P.h)), R=88*P.w, DEEP=SEA-26;
+  const raw=(x,z)=>{const wx=x+(noise(x/17,z/17)-.5)*30*P.t+(noise(x/6,z/6)-.5)*6,wz=z+(noise(x/17+7,z/17)-.5)*30*P.t+(noise(x/6,z/6+4)-.5)*6;
+    return SEA-2+(1-Math.hypot(wx-c,wz-c*.92)/R)*105*P.h+noise(x/23,z/23)*7/P.a};
+  const lv=(x,z)=>Math.floor(raw(x,z)/st)*st;
+  // a mound in the open sea: terraces carry on under water; the wall of a pool is one block, so its whole 3x3 is at least as high
+  for(let z=0;z<N;z++)for(let x=0;x<N;x++){
+    const l=lv(x,z);
+    if(l<DEEP)continue;
+    if(l<=SEA){column(x,z,l,()=>M.trav);for(let y=l+1;y<=SEA;y++)put(x,y,z,M.water);continue}
+    let low=l;for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)low=Math.min(low,lv(x+a,z+b));
+    if(low<l)column(x,z,l,()=>M.trav);
+    else{column(x,z,l-3,()=>M.trav);for(let y=l-2;y<l;y++)put(x,y,z,M.water)}
+  }
+ }},
+'Volcanic geometry':{shown:'Basalt staircase',text:'Hexagonal stone columns stepping from the sea up to 200 blocks.',cam:{yaw:.75,pitch:.45,ty:35},
+ ideas:['Basalt column staircase','Organ-pipe cliffs','Cinder cone chain with red crater lakes','Lava tube skylights over a glowing river','Obsidian glass ridge','Caldera with a perfect island cone inside','Radial dike walls running for hundreds of blocks','Pillow-lava hills','Sulfur field with yellow chimneys','Twin volcanoes joined by a lava bridge'],
+ make(P){
+  const s=4.2*P.w;
+  const H0=(x,z)=>{const rise=ss(N*.82,N*.12,z+(noise(x/38,seed)-.5)*70);
+    return SEA-10+rise**1.6*92*P.h+(noise(x/24,z/24)-.5)*34*P.t+Math.exp(-(((x-N*.25)/20)**2+((z-N*.3)/20)**2))*52*P.h*P.a};
+  for(let z=0;z<N;z++)for(let x=0;x<N;x++){
+    const q=(x*.577-z/3)/s,r=(z*.667)/s;let rq=Math.round(q),rr=Math.round(r),rs=Math.round(-q-r);
+    const a=Math.abs(rq-q),b=Math.abs(rr-r),cc=Math.abs(rs+q+r);if(a>b&&a>cc)rq=-rr-rs;else if(b>cc)rr=-rq-rs;
+    const hz=rr*1.5*s,hx=(rq+rr/2)*1.732*s;
+    const h=clamp(Math.round(H0(hx,hz)+hash(rq*7,rr*13)*7),2,H-3);
+    const m=hash(rq,rr)<.5?M.bas:M.bas2;
+    column(x,z,h,(X,y)=>y%11===(rq*3+rr*5&7)?M.graniteD:m);
+    if(h>SEA+3&&noise(hx/19,hz/19)>.62)put(x,h,z,M.forest);
+    for(let y=h+1;y<=SEA;y++)put(x,y,z,M.water);
+  }
+ }},
+'Twisted and folded rock':{shown:'Swirled rainbow range',text:'Ridges with colored rock layers bent into swirls.',cam:{yaw:.8,pitch:.62,ty:35},
+ ideas:['Swirled rainbow range','Ribbon strata bent into giant S curves','Spiral mesa you climb like a ramp','Twisted ridge that rotates along its length','Fingerprint hills of concentric rings','Tilted slab mountains all leaning one way','Melted-looking sagging cliffs','Pinched hourglass peaks','Braided ridges crossing over each other','Onion dome peeling in rock layers'],
+ make(P){
+  const mats=[M.r1,M.r2,M.r3,M.trav,M.r4,M.r5,M.r1,M.r3];
+  const warp=(x,z)=>[x+(noise(x/34,z/34+seed)-.5)*62*P.t,z+(noise(x/34+5,z/34)-.5)*62*P.t];
+  terrain((x,z)=>{const[a,b]=warp(x,z);
+    return SEA+2+(ridged(a/62+seed,b/38,4)*104+eroded(x/22,z/22,4,1.6)*26)*P.h;
+  },{water:SEA,top:null,green:0,rock:(x,y,z)=>{const[a,b]=warp(x,z);
+    const v=(y+Math.sin(a/23)*19+Math.sin(b/17+a/41)*13)/(5*P.w);return mats[((Math.floor(v/P.a)%8)+8)%8]}});
+ }},
+'Ice and snow':{shown:'Crevasse glacier',text:'A broken ice river between black peaks, ending in an iceberg lake.',cam:{yaw:.35,pitch:.5,ty:40},
+ ideas:['Crevasse glacier','Ice wave frozen mid-crash','Serac tower field','Blue ice cave network under a snowfield','Penitente blades, rows of snow knives','Frozen waterfall a whole cliff wide','Iceberg bay with arches','Snow cornice curling off a knife ridge','Ice dome with meltwater spirals','Black volcano with glacier tongues'],
+ make(P){
+  const mid=z=>N*.5+Math.sin(z/39+seed)*24;
+  terrain((x,z)=>{
+    const d=Math.abs(x-mid(z))+(noise(x/13,z/13)-.5)*10,side=ss(30*P.w,86*P.w,d);
+    const mount=SEA+28+(ridged(x/41+seed,z/41,6)*120+eroded(x/20,z/20,4,1)*20)*P.h;
+    return mix(SEA-9,mount,side**.9);
+  },{water:SEA,top:null,green:0,snow:SEA+62,rock:(x,y,z)=>noise(x/6,z/6+y/30)>.6?M.graniteD:M.bas});
+  for(let z=0;z<N*.74;z++)for(let x=0;x<N;x++){
+    const d=Math.abs(x-mid(z));if(d>40*P.w)continue;
+    const top=SEA+4+(1-z/(N*.74))*42*P.h+(1-(d/(40*P.w))**2)*11+noise(x/5,z/5)*5*P.t;
+    const bend=z+d*d/(46*P.w)+noise(x/9,z/9)*7,crack=(bend/(13/P.a))%1<.17&&noise(x/15,z/15)>.34;
+    const snout=z>N*.7&&noise(x/4,7)>.5;if(snout)continue;
+    for(let y=SEA-9;y<=top&&y<H;y++){if(crack&&y>top-17){if(y<top-14)put(x,y,z,M.water);else put(x,y,z,0);continue}
+      put(x,y,z,y>top-2&&!crack?M.snow:(y+noise(x/8,z/8)*6)%9<3?M.water:M.ice)}
+  }
+  for(let i=0;i<34;i++){const z=N*.76+rnd()*N*.2,x=mid(z)+(rnd()-.5)*58,r=2+rnd()*rnd()*9;stone(x,SEA+r*.15,z,r,r*.7,r*.8,(X,y)=>y>SEA+r*.35?M.snow:M.ice,.35)}
+ }},
+'Wind and sand':{shown:'Stone fleet',text:'Ship-shaped rock hulls in a sea of dunes, all pointing into the wind.',cam:{yaw:1.0,pitch:.4,ty:30},
+ ideas:['Stone fleet (yardangs)','300-block star dunes','Crescent dunes marching over ruins of rock','Wave rock: a smooth striped curl in the desert','Wind-drilled lattice cliffs','Sand falls pouring off a mesa','Salt flat with polygon ridges','Desert glass craters','Buried city of mesa tips','Fins in parallel rows like a ribcage'],
+ make(P){
+  const g=terrain((x,z)=>{const u=(z+Math.sin(x/27+seed)*15+noise(x/40,z/40)*30)/(34/P.a)%1,v=u<.78?u/.78:(1-u)/.22;
+    return SEA+3+v**1.5*15*P.h+noise(x/55,z/55)*9},{water:0,top:M.sand,rock:()=>M.sandA,green:9,shore:M.sand});
+  const rock=strataR;
+  for(const[x,z]of spots(Math.round(15*P.a),22,34)){
+    const L=20+rnd()*30,W=(4+rnd()*6)*P.w,T=(18+rnd()*42)*P.h,y0=g.at(x,z)-4;
+    for(let a=-L|0;a<=L;a++){const u=a/L,half=W*Math.sqrt(Math.max(0,1-u*u))*(1-.35*u),crest=T*(1-.55*ss(-.55,1,u))*(1-ss(-.55,-1,u)*.45);
+      for(let y=y0|0;y<y0+crest&&y<H;y++){const t=(y-y0)/crest,w=half*(t<.25?.72+t:1.05-.75*ss(.45,1,t))+(noise(a/4+x,y/4)-.5)*3*P.t;
+        for(let o=-w|0;o<=w;o++)put(x+o|0,y,z+a|0,rock(x+o,y,z+a))}}
+  }
+ }},
+};
+
+// ---- biomes and mix-in features: any shape x any biome x any features ----
+COL.push(0x4f8a3a,0xf2a7c3,0xd9642a,0xe0a52f,0xc0392f,0xd9cdb8,0xa874e8,0x63d6e0,0xff7a1a,0xe9d84a,0xd94f9a,0x6b5d4f); // 33..44
+Object.assign(M,{cactus:33,cherry:34,maple:35,maple2:36,cap:37,stem:38,crys:39,crys2:40,lava:41,flow:42,flow2:43,dead:44});
+const BASE=COL.slice(), ROCK=[3,4,5,9,10,11,12,13,14,20,22,23,28,29,30,31,32];
+let biome='Original';
+
+function hmap(){const h=new Int16Array(N*N);
+  for(let z=0;z<N;z++)for(let x=0;x<N;x++){let y=H-1;for(;y>0;y--){const v=grid[idx(x,y,z)];if(v&&v!==M.water&&v!==M.leaf&&v!==M.leaf2&&v!==M.roof&&v!==M.wood)break}h[x+N*z]=y}
+  return(x,z)=>h[clamp(x|0,0,N-1)+N*clamp(z|0,0,N-1)];
+}
+const crown=(x,y,z,r,ry,m)=>stone(x,y,z,r,ry,r,m,.35);
+const trunk=(x,y,z,h,m=M.wood,w=1)=>{for(let i=1;i<=h;i++)for(let a=0;a<w;a++)for(let b=0;b<w;b++)put(x+a,y+i,z+b,m)};
+const PLANT={
+  oak:(x,y,z,r)=>tree(x,y,z,2+(r*3|0),false),
+  pine:(x,y,z,r)=>tree(x,y,z,3+(r*4|0),true),
+  jungle:(x,y,z,r)=>{if(r<.82)return tree(x,y,z,4,false);const h=9+(r*40%9|0);trunk(x,y,z,h,M.wood,2);crown(x,y+h+1,z,5,2.5,M.leaf);for(let i=2;i<h;i+=3)put(x-1,y+i,z,M.leaf2)},
+  cherry:(x,y,z,r)=>{const h=2+(r*3|0);trunk(x,y,z,h);crown(x,y+h+1,z,2.5+r*2,1.8,M.cherry)},
+  maple:(x,y,z,r)=>{trunk(x,y,z,2);crown(x,y+4,z,2+r,2.2,r<.4?M.maple:r<.75?M.maple2:M.leaf2)},
+  snowpine:(x,y,z,r)=>{const s=3+(r*4|0);tree(x,y,z,s,true);put(x,y+s+2,z,M.snow)},
+  acacia:(x,y,z,r)=>{if(r>.22)return put(x,y+1,z,M.dead);const h=4+(r*12|0);trunk(x,y,z,h);crown(x,y+h+1,z,4,1.2,M.leaf)},
+  cactus:(x,y,z,r)=>{if(r>.25)return;const h=3+(r*18|0);trunk(x,y,z,h,M.cactus);if(r<.12){put(x+1,y+h-2,z,M.cactus);put(x+2,y+h-2,z,M.cactus);put(x+2,y+h-1,z,M.cactus)}},
+  dead:(x,y,z,r)=>{if(r>.35)return;const h=3+(r*12|0);trunk(x,y,z,h,M.dead);put(x+1,y+h-1,z,M.dead);put(x-1,y+h,z,M.dead);put(x,y+h-2,z+1,M.dead)},
+  swamp:(x,y,z,r)=>{const h=3+(r*4|0);trunk(x,y,z,h);crown(x,y+h+1,z,3,1.3,M.leaf);for(const[a,b]of[[2,0],[-2,1],[0,-2]])for(let i=0;i<3;i++)put(x+a,y+h-i,z+b,M.leaf2)},
+  mushroom:(x,y,z,r)=>{if(r>.3)return put(x,y+1,z,M.stem);const h=4+(r*40|0),w=3+r*12;trunk(x,y,z,h,M.stem);stone(x,y+h+1,z,w,2,w,r<.18?M.cap:M.r5,.08,.8)},
+  flowers:(x,y,z,r)=>{if(r<.04)return tree(x,y,z,3,false);for(let a=0;a<2;a++)for(let b=0;b<2;b++)if(noise((x+a)/3,(z+b)/3)>.45)put(x+a,y+1,z+b,noise(x/11,z/11)<.4?M.flow:noise(x/11,z/11)<.6?M.flow2:M.trav)},
+  bamboo:(x,y,z,r)=>{const h=5+(r*11|0);trunk(x,y,z,h,M.cactus);put(x+1,y+h,z,M.leaf);put(x,y+h+1,z,M.leaf)},
+  crystal:(x,y,z,r)=>{if(r>.16)return;const h=4+(r*110|0),m=r<.08?M.crys:M.crys2,lx=hash(x,z)-.5,lz=hash(z,x)-.5;tube(t=>[x+lx*h*t,y+h*t,z+lz*h*t],t=>(.6+h*.1)*(1-t),m,h)},
+  ash:(x,y,z,r)=>{if(r<.02){for(let a=-3;a<=3;a++)for(let b=-3;b<=3;b++)if(a*a+b*b<10)put(x+a,y,z+b,M.lava)}else if(r<.2)PLANT.dead(x,y,z,r)},
+};
+// top: soil colour, col: material recolours, tint: rock multiplier, sky: [r,g,b]
+const BIOMES={
+  'Original':null,
+  'Temperate forest':{plant:'oak',d:.16},
+  'Deep jungle':{plant:'jungle',d:.3,col:{1:0x4c9a2e,18:0x1f6b24,19:0x37852b,8:0x2f7d68},tint:[.85,.95,.8]},
+  'Cherry grove':{plant:'cherry',d:.11,col:{1:0x93bd63},tint:[1.04,1,1.02]},
+  'Autumn maple':{plant:'maple',d:.17,col:{1:0x9a8c3c,19:0xb8452a},tint:[1.02,.97,.93]},
+  'Snowy taiga':{plant:'snowpine',d:.16,col:{1:0xe8eef4,18:0x2e4a3c,19:0x3b5a4a},tint:[.92,.97,1.05],sky:[.72,.8,.9]},
+  'Savanna':{plant:'acacia',d:.06,col:{1:0xb9a74e,18:0x6f8a2c},tint:[1.1,.98,.82]},
+  'Desert':{plant:'cactus',d:.035,col:{1:0xe0c98c,2:0xcfb474,8:0x3a8d96},tint:[1.22,1.02,.76]},
+  'Badlands':{plant:'dead',d:.04,col:{1:0xc2693a,2:0xa9573a},tint:[1.25,.78,.58]},
+  'Swamp':{plant:'swamp',d:.12,col:{1:0x5c6b35,8:0x4a5a3a,18:0x45572c,19:0x5a6b34},tint:[.78,.84,.7],sky:[.62,.68,.62]},
+  'Mushroom land':{plant:'mushroom',d:.05,col:{1:0x7d6a80,8:0x55709a},tint:[.95,.86,1.02]},
+  'Volcanic ash':{plant:'ash',d:.08,col:{1:0x4a4648,2:0x2f2b2c,8:0x2b3038,44:0x2a2422},tint:[.5,.45,.45],sky:[.55,.45,.42]},
+  'Flower highland':{plant:'flowers',d:.2,col:{1:0x78ad45}},
+  'Bamboo mist':{plant:'bamboo',d:.2,col:{1:0x6c9a4a,33:0x8fae45},tint:[.9,1,.92],sky:[.76,.82,.8]},
+  'Crystal waste':{plant:'crystal',d:.03,col:{1:0x8e93a8,8:0x4b4f9a},tint:[.82,.8,1.05],sky:[.42,.4,.62]},
+  'Dead land':{plant:'dead',d:.07,col:{1:0x8a8172,8:0x505a52},tint:[.85,.82,.78],sky:[.66,.66,.64]},
+};
+let SKY=[.56,.72,.91];
+function palette(){
+  const b=BIOMES[biome];SKY=b&&b.sky||[.56,.72,.91];
+  BASE.forEach((c,i)=>COL[i]=c);
+  if(!b)return;
+  if(b.tint)for(const i of ROCK){const c=BASE[i],t=b.tint,f=(s,k)=>Math.min(255,(c>>s&255)*k|0);COL[i]=f(16,t[0])<<16|f(8,t[1])<<8|f(0,t[2])}
+  for(const k in b.col)COL[k]=b.col[k];
+}
+function paintBiome(){
+  const b=BIOMES[biome];if(!b)return;
+  const at=hmap(),soil=[1,2,3,4,5,7,9,10,11,12,13,14,15,20,22,23,24,26,27,28,29,30,31,32];
+  const flat=(x,z)=>Math.max(Math.abs(at(x+1,z)-at(x-1,z)),Math.abs(at(x,z+1)-at(x,z-1)))<=3;
+  for(let z=0;z<N;z++)for(let x=0;x<N;x++){const y=at(x,z);
+    if(soil.includes(get(x,y,z))&&flat(x,z)&&get(x,y+1,z)!==M.water){put(x,y,z,M.grass);put(x,y-1,z,M.dirt)}}
+  for(let z=3;z<N-3;z++)for(let x=3;x<N-3;x++){
+    if(hash(x*13+5,z*29+11)>b.d*ss(.28,.62,noise(x/18,z/18))*2)continue;
+    const y=at(x,z);if(y<H-22&&get(x,y,z)===M.grass&&!get(x,y+1,z))PLANT[b.plant](x,y,z,hash(x*7+1,z*3+2));
+  }
+}
+
+const span=(at,len)=>{const x=34+rnd()*(N-68),z=34+rnd()*(N-68),a=rnd()*6.28;return[x,z,clamp(x+Math.cos(a)*len,8,N-9),clamp(z+Math.sin(a)*len,8,N-9)]};
+const FEATURES={
+  'Stone arches':(at,P)=>{for(let i=0;i<Math.round(4*P.a);i++){const[x,z,X,Z]=span(at,40+rnd()*45),a=at(x,z)-6,b=at(X,Z)-6,rise=(30+rnd()*50)*P.h;
+    tube(t=>[mix(x,X,t),mix(a,b,t)+Math.sin(t*3.1416)*rise,mix(z,Z,t)],t=>(7+7*Math.abs(t-.5))*P.w,granite,150)}},
+  'Land bridges':(at,P)=>{for(let i=0;i<Math.round(3*P.a);i++){
+    let best=[0,0,0];for(let k=0;k<60;k++){const x=20+rnd()*(N-40),z=20+rnd()*(N-40);if(at(x,z)>best[2])best=[x,z,at(x,z)]}
+    let other=null;for(let k=0;k<300;k++){const x=12+rnd()*(N-24),z=12+rnd()*(N-24),d=Math.hypot(x-best[0],z-best[1]);if(d>45&&d<110&&(!other||at(x,z)>other[2]))other=[x,z,at(x,z)]}
+    if(!other)continue;
+    const[x,z,y]=best,[X,Z,Y]=other,L=Math.hypot(X-x,Z-z),px=-(Z-z)/L,pz=(X-x)/L,deck=Math.min(y,Y)-3,W=8*P.w;
+    for(let s=0;s<=L;s+=.6){const t=s/L,top=deck+Math.sin(t*3.1416)*5,th=8+(Math.abs(t-.5)*2)**2.5*34;
+      for(let o=-W;o<=W;o+=.7){const cx=x+(X-x)*t+px*o|0,cz=z+(Z-z)*t+pz*o|0;
+        for(let k=0;k<th*(1-.45*(o/W)**2);k++)put(cx,top-k|0,cz,k===0?M.grass:k<3?M.dirt:granite(cx,k,cz))}}}},
+  'Balanced boulders':(at,P)=>{for(const[x,z]of spots(Math.round(9*P.a),20,30)){let y=at(x,z),r=(5+rnd()*8)*P.w;
+    for(let i=0;i<4;i++){const ry=r*(.45+rnd()*.3);y+=ry*.75;stone(x+(rnd()-.5)*4,y,z+(rnd()-.5)*4,r,ry,r*.85,granite,.14,.82);y+=ry*.72;r*=.72}}},
+  'Rock towers':(at,P)=>{const rock=strataS;for(const[x,z]of spots(Math.round(14*P.a),16,26))pillar(x,z,at(x,z),(30+rnd()*60)*P.h,(4+rnd()*6)*P.w,{rock,rough:P.t})},
+  'Great rift':(at,P)=>{const s=rnd()*9;for(let z=0;z<N;z++){const c=N*.5+Math.sin(z/31+s)*34+(noise(z/9,s)-.5)*16*P.t;
+    for(let x=c-22|0;x<c+22;x++){const h=at(x,z),half=9*P.w+(noise(x/6,z/6)-.5)*5;for(let y=8;y<=h+12;y++){const w=half*(.3+.7*ss(8,h,y));if(Math.abs(x-c)<w)put(x,y,z,y<14?M.lava:0)}}}},
+  'Sinkholes':(at,P)=>{for(const[x,z]of spots(Math.round(5*P.a),30,48)){const R=(9+rnd()*11)*P.w,h=at(x,z),floor=Math.max(8,h-45*P.h);
+    for(let a=-R-6|0;a<=R+6;a++)for(let b=-R-6|0;b<=R+6;b++){if(Math.hypot(a,b)>R+(noise((x+a)/6,(z+b)/6)-.5)*9)continue;
+      for(let y=floor|0;y<H;y++)put(x+a|0,y,z+b|0,y<floor+4?M.water:0)}}},
+  'Winding river':(at,P)=>{const s=rnd()*9;for(let x=0;x<N;x++){const c=N*.62+Math.sin(x/28+s)*26+Math.sin(x/11)*6;
+    for(let z=c-14|0;z<c+14;z++){const d=Math.abs(z-c),w=6*P.w;if(d>w+7)continue;const h=at(x,z),bed=d<w?SEA-3:SEA+(d-w)*(d-w);
+      for(let y=Math.max(2,bed|0);y<=h+14;y++)put(x,y,z,y<=SEA?M.water:0)}}},
+  'Waterfalls':(at,P)=>{let left=Math.round(14*P.a);for(let k=0;k<6000&&left;k++){const x=6+rnd()*(N-12)|0,z=6+rnd()*(N-12)|0,y=at(x,z);
+    const d=[[1,0],[-1,0],[0,1],[0,-1]].find(([a,b])=>y-at(x+a*3,z+b*3)>22*P.h);if(!d)continue;left--;
+    const X=x+d[0]*3,Z=z+d[1]*3,low=at(X,Z);
+    for(let w=0;w<3;w++){const ox=d[1]*w,oz=d[0]*w;for(let i=0;i<=3;i++)put(x+d[0]*i+ox,y,z+d[1]*i+oz,M.water);
+      for(let yy=low+1;yy<=y;yy++)put(X+ox,yy,Z+oz,M.water)}
+    stone(X,low,Z,7,1.3,7,M.water,.3)}},
+  'Cave mouths':(at,P)=>{let left=Math.round(12*P.a);for(let k=0;k<5000&&left;k++){const x=12+rnd()*(N-24),z=12+rnd()*(N-24),h=at(x,z);
+    const d=[[1,0],[-1,0],[0,1],[0,-1]].find(([a,b])=>h-at(x+a*6,z+b*6)>20);if(!d)continue;left--;
+    let cx=x+d[0]*7,cz=z+d[1]*7,cy=h-16;for(let i=0;i<34;i++){ball(cx,cy,cz,(6-i*.1)*P.w,0);cx-=d[0]+(noise(i/6,x)-.5);cz-=d[1]+(noise(i/6,z)-.5);cy-=.25}}},
+  'Giant trees':(at,P)=>{for(const[x,z]of spots(Math.round(4*P.a),30,50)){const y=at(x,z),T=(34+rnd()*40)*P.h,W=(4+rnd()*3)*P.w;
+    tube(t=>[x+Math.sin(t*3)*4*P.t,y-4+T*t,z],t=>W*(1.6-ss(0,.3,t)*.8-t*.3),M.wood,T);
+    for(let i=0;i<7;i++){const a=i*.9+rnd(),r=10+rnd()*16,s=.55+rnd()*.4,ex=x+Math.cos(a)*r,ey=y+T*s+8,ez=z+Math.sin(a)*r;
+      tube(t=>[mix(x,ex,t),mix(y+T*s,ey,t),mix(z,ez,t)],t=>W*.4*(1-t)+1,M.wood,r);crown(ex,ey+2,ez,9+rnd()*5,4,biome==='Cherry grove'?M.cherry:biome==='Autumn maple'?M.maple:M.leaf)}}},
+  'Old ruins':(at,P)=>{for(const[x,z]of spots(Math.round(6*P.a),20,34)){const y=at(x,z),T=10+rnd()*26,R=4+rnd()*3;
+    for(let i=-4;i<T;i++)for(let a=0;a<60;a++){const g=a/60*6.283;if(i>T*.6&&noise(a/5,i/4+x)>.5)continue;if(i%7<2&&a%10<2&&i>3)continue;put(x+Math.cos(g)*R|0,y+i|0,z+Math.sin(g)*R|0,hash(a,i)<.8?M.graniteD:M.forest)}}},
+  'Crystal spires':(at,P)=>{for(const[x,z]of spots(Math.round(9*P.a),18,30)){const y=at(x,z);for(let i=0;i<5;i++){const L=(12+rnd()*38)*P.h,a=rnd()*6.28,l=rnd()*L*.5*P.t;
+    tube(t=>[x+Math.cos(a)*l*t,y-3+L*t,z+Math.sin(a)*l*t],t=>(2+L*.08)*P.w*Math.min(1,(1-t)*2.5),i%2?M.crys:M.crys2,L)}}},
+};
+
+// ---- landforms 101-120, every one built in 3D ----
+const C=N/2;
+const warp=(x,z,s,a)=>[x+(noise(x/s,z/s)-.5)*a,z+(noise(x/s+7,z/s+3)-.5)*a];
+const radial=(x,z,cx=C,cz=C,s=18,a=18)=>{const[u,v]=warp(x,z,s,a);return[Math.hypot(u-cx,v-cz),Math.atan2(v-cz,u-cx)]};
+// nearest and second-nearest cell centre: walls sit where the two are equal
+function cells(x,z,s){const gx=Math.floor(x/s),gz=Math.floor(z/s);let a=9e9,b=9e9,id=0;
+  for(let i=gx-1;i<=gx+1;i++)for(let j=gz-1;j<=gz+1;j++){const d=Math.hypot(x-(i+.2+hash(i,j)*.6)*s,z-(j+.2+hash(j+31,i)*.6)*s);if(d<a){b=a;a=d;id=hash(i*3,j*5)}else if(d<b)b=d}
+  return[a,b-a,id]}
+const land=(fn,o={})=>terrain(fn,{water:SEA,top:M.grass,rock:granite,green:1.5,...o});
+const falls=(x,z,top,bottom)=>{for(let y=bottom;y<=top;y++)for(let a=0;a<3;a++)put(x+a,y,z,M.water)};
+const green=(d=.14)=>forest([M.grass],{density:d,size:4});
+
+const MORE={
+'101 Great blue hole':{text:'A ring of cliffs around a deep round lake with one island.',make(P){
+  land((x,z)=>{const[d]=radial(x,z);const R=58*P.w;return d<R?SEA-28+Math.max(0,1-Math.hypot(x-C,z-C)/17)*55*P.h:SEA+2+ss(R,R+5,d)*62*P.h-ss(R+10,R+75,d)*48*P.h+eroded(x/30,z/30,5,P.t)*16},{rock:strataL});green()}},
+'102 Honeycomb pits':{text:'Dozens of collapse pits divided by walls you can walk along.',make(P){
+  land((x,z)=>{const[u,v]=warp(x,z,14,13*P.t);const[,e,id]=cells(u,v,34/P.a**.5);const top=SEA+62*P.h+eroded(x/30,z/30,4,1)*16;
+    return mix(id<.3?SEA-6:SEA+4+id*16,top,ss(9*P.w,3*P.w,e))},{rock:strataL,green:1.6});green(.2)}},
+'103 Amphitheatre of spires':{text:'A half-round red bowl packed with thin rock spires, like Bryce Canyon.',make(P){
+  land((x,z)=>{const[d]=radial(x,z,C,C+45,16,24);const rim=SEA+72*P.h+eroded(x/32,z/32,4,1)*14;
+    const sp=ss(.56,.82,noise(x/(5.5*P.w),z/(5.5*P.w)))*(30+noise(x/21,z/21)*34)*P.h*P.a**.5;
+    return d<92&&z<C+55?mix(SEA+6+sp,rim,ss(68,92,d)):rim},{rock:strataR,top:M.dry})}},
+'104 Hollow mountain':{text:'A mountain that is only a shell: a forest and lake inside, gates in the sides.',make(P){
+  land((x,z)=>{const[d,a]=radial(x,z);const R=58;const peak=(92+ridged(a*3+seed,d/30,4)*66)*P.h;
+    return SEA+2+eroded(x/26,z/26,4,1)*10+peak*Math.exp(-(((d-R)/(19*P.w))**2))},{scree:true,snow:SEA+115,green:1.4});
+  for(let i=0;i<3;i++){const a=seed+i*2.09;tube(t=>[C+Math.cos(a)*(30+t*62),SEA+16,C+Math.sin(a)*(30+t*62)],t=>(12+(noise(t*9,i)-.5)*7)*P.w,0,62)}
+  green(.2)}},
+'105 Sky table (tepui)':{text:'A 250-block flat-topped mountain with sheer walls and waterfalls.',make(P){
+  const g=land((x,z)=>{const[d]=radial(x,z,C,C,21,46*P.t);const R=62*P.w;const base=SEA+3+eroded(x/40,z/40,5,1)*14+ss(R+52,R,d)*24;
+    return d<R?SEA+122*P.h+eroded(x/15,z/15,4,1)*11:base},{rock:strataS,green:1.7});
+  for(let i=0;i<Math.round(5*P.a);i++){const a=rnd()*6.28;for(let r=30;r<100;r++){const x=C+Math.cos(a)*r|0,z=C+Math.sin(a)*r|0;
+    if(g.at(x,z)<SEA+80*P.h){falls(x,z,g.at(x-Math.cos(a)*3,z-Math.sin(a)*3)|0,g.at(x,z)|0);stone(x,g.at(x,z),z,8,1.4,8,M.water,.3);break}}}
+  green(.22)}},
+'106 Flatiron blades':{text:'Rows of huge tilted rock slabs, all leaning the same way.',make(P){
+  land((x,z)=>{const[u,v]=warp(x,z,26,24*P.t);const p=((u+v*.35)/(46/P.a**.5)%1+1)%1,blade=p<.8?(p/.8)**2.2:(1-p)/.2;
+    return SEA+4+blade*(52+noise(x/34,z/34)*70)*P.h*ss(.25,.5,noise(u/47,v/19)+.12)+eroded(x/22,z/22,4,1)*9},{rock:strataR,green:1.1});green(.12)}},
+'107 Ledge wall':{text:'One giant cliff with wide shelves you can build villages on.',make(P){
+  land((x,z)=>{const[,v]=warp(x,z,24,30*P.t);return SEA+3+eroded(x/40,z/40,4,1)*12+ss(C+20,C-70,v)*130*P.h},{rock:strataS});
+  for(let i=0;i<Math.round(14*P.a);i++){const y=SEA+18+rnd()*95*P.h|0,x=14+rnd()*(N-28)|0;let z=N-1;while(z>0&&!get(x,y,z))z--;
+    if(z<8)continue;const L=9+rnd()*16,W=(5+rnd()*6)*P.w;
+    for(let a=-L|0;a<=L;a++)for(let b=-3;b<=W*(1-(a/L)**2);b++)for(let k=0;k<4;k++)put(x+a,y-k,z+b,k?strataS(x+a,y-k,z+b):M.grass);
+    if(rnd()<.6)for(let a=0;a<4;a++)for(let b=0;b<3;b++){put(x+a,y+1,z+b,M.trav);put(x+a,y+2,z+b,M.trav);put(x+a,y+3,z+b,M.roof)}}
+  green(.12)}},
+'108 Ring mountains':{text:'Circles inside circles of ridges, like the Eye of the Sahara.',make(P){
+  land((x,z)=>{const[d]=radial(x,z,C,C,30,30*P.t);const w=(d/(27/P.a**.5))%1,ring=ss(.45,.72,w)*ss(1,.86,w);
+    return SEA-3+ring*(62-d*.28)*P.h*(.55+noise(x/17,z/17)*.8)+noise(x/25,z/25)*7},{rock:strataR,top:M.dry,shore:M.sand,green:1.4})}},
+'109 Branching canyons':{text:'A plateau cut by canyons that split like tree roots.',make(P){
+  land((x,z)=>{const[u,v]=warp(x,z,30,34*P.t);
+    const main=Math.abs(u-C-Math.sin(v/33+seed)*22);
+    const side=Math.abs((v+Math.abs(u-C)*.7+Math.sin(u/13)*6)%(44/P.a**.5)-22/P.a**.5)+main*.09;
+    const d=Math.min(main-4,side)/P.w;return mix(SEA-4,SEA+76*P.h+eroded(x/26,z/26,4,1)*13,ss(1,13,d))},{rock:strataR,top:M.dry})}},
+'110 Table islands':{text:'Flat rock islands with jungle on top, rising out of a sea.',make(P){
+  land((x,z)=>{const[u,v]=warp(x,z,13,17*P.t);const[,e,id]=cells(u,v,46/P.a**.5);
+    return id<.62&&e>13/P.w?SEA+22+id*95*P.h+eroded(x/11,z/11,3,1)*6:SEA-14+noise(x/13,z/13)*8},{rock:strataL,green:2});green(.25)}},
+'111 Stair pyramid':{text:'A natural stepped mountain, each step a meadow.',make(P){
+  land((x,z)=>{const[d]=radial(x,z,C,C,22,34*P.t);const h=Math.max(0,1-d/(95*P.w))*150*P.h,st=20/P.a**.5,s=h/st;
+    return SEA+2+(Math.floor(s)+ss(.8,1,s%1))*st+eroded(x/13,z/13,4,1)*6},{rock:strataS,green:1.3});green(.16)}},
+'112 Impact crater':{text:'A raised rim 400 blocks across with a peak in the middle.',make(P){
+  land((x,z)=>{const[d,a]=radial(x,z);const R=76*P.w;
+    const rim=Math.exp(-(((d-R)/(d<R?9:25))**2))*(62+ridged(a*7,seed,3)*30)*P.h;
+    const peak=Math.max(0,1-d/23)**1.3*78*P.h*(.7+ridged(x/9,z/9,3)*.6);
+    return SEA+10-ss(R,R-16,d)*26+rim+peak+eroded(x/21,z/21,4,P.t)*9},{scree:true})}},
+'113 Horn peak':{text:'One sharp four-faced summit, like the Matterhorn.',make(P){
+  land((x,z)=>{const[u,v]=warp(x,z,18,15*P.t);const a=u-C,b=v-C,face=Math.max(Math.abs(a+b*.3),Math.abs(b-a*.3))*.75+Math.hypot(a,b)*.3;
+    const k=Math.max(0,1-face/(98*P.w));return SEA+2+k**2.1*182*P.h+(ridged(x/21,z/21,5)-.4)*42*ss(0,.3,k)+eroded(x/44,z/44,4,1)*13},{snow:SEA+82,scree:true,treeline:SEA+34,green:1.3});green(.13)}},
+'114 Lattice cliffs':{text:'A headland full of holes you can climb through.',make(P){
+  land((x,z)=>{const[d]=radial(x,z,C,C,24,40);return d<68*P.w?SEA+84*P.h+eroded(x/19,z/19,4,1)*19:SEA-7+noise(x/15,z/15)*9},{rock:strataS});
+  for(let i=0;i<Math.round(150*P.a);i++){const x=C+(rnd()-.5)*140,z=C+(rnd()-.5)*140,y=SEA+8+rnd()*58*P.h,r=(4+rnd()*6)*P.t;stone(x,y,z,r*1.5,r,r*1.5,0,.25)}
+  green(.12)}},
+'115 Leaning mountain':{text:'A peak that hangs far past its own base.',make(P){
+  land(valley(14,38));
+  const T=132*P.h,lean=68*P.t;
+  for(let y=SEA-4;y<SEA+T;y++){const t=(y-SEA)/T,cx=C-30+lean*t*t,R=(46*(1-t)**.8+5)*P.w;
+    for(let a=-R*1.3|0;a<=R*1.3;a++)for(let b=-R*1.3|0;b<=R*1.3;b++){const d=Math.hypot(a,b)/R+(ridged((cx+a)/13+y/41,(C+b)/13,3)-.45)*.55;
+      if(d<1)put(cx+a|0,y,C+b,t>.82?M.snow:granite(cx+a,y,C+b))}}
+  green()}},
+'117 Spilling lake':{text:'A lake on top of a mesa, overflowing on every side.',make(P){
+  const R=64*P.w,top=SEA+88*P.h|0;
+  const g=land((x,z)=>{const[d]=radial(x,z,C,C,17,26*P.t);return d>R?SEA-2+eroded(x/28,z/28,4,1)*16:d>R-9?top+noise(x/6,z/6)*4:top-9},{rock:strataS,green:2});
+  for(let z=0;z<N;z++)for(let x=0;x<N;x++)if(radial(x,z,C,C,17,26*P.t)[0]<R-8)for(let y=top-8;y<=top-1;y++)put(x,y,z,M.water);
+  for(let i=0;i<Math.round(9*P.a);i++){const a=i*.71+rnd()*.3;let r=20;const at=r=>g.at(C+Math.cos(a)*r,C+Math.sin(a)*r);
+    while(r<105&&at(r)>SEA+40)r++;
+    for(let k=R-12;k<r;k++){const x=C+Math.cos(a)*k|0,z=C+Math.sin(a)*k|0;for(let w=0;w<3;w++){put(x+w,top-1,z,M.water);put(x+w,top,z,0);put(x+w,top+1,z,0)}}
+    falls(C+Math.cos(a)*r|0,C+Math.sin(a)*r|0,top-1,SEA)}
+  green(.18)}},
+'118 Horseshoe falls':{text:'A curved 200-block step where a whole river drops at once.',make(P){
+  const edge=x=>C-22+((x-C)/(70*P.w))**2*40+(noise(x/11,seed)-.5)*9*P.t, top=SEA+86*P.h|0;
+  land((x,z)=>z<edge(x)?top+eroded(x/24,z/24,4,1)*11*ss(14,50,Math.abs(x-C)):SEA-8+ss(30,75,Math.abs(x-C))*(20+eroded(x/21,z/21,4,1)*24),{rock:strataS,green:2.2});
+  for(let x=C-52*P.w|0;x<C+52*P.w;x++){const e=edge(x)|0;
+    for(let z=0;z<=e;z++){for(let y=top-4;y<=top+14;y++)put(x,y,z,y<=top-2?M.water:0)}
+    for(let y=SEA;y<=top-2;y++){put(x,y,e+1,M.water)}}
+  green(.2)}},
+'119 Twin mesas':{text:'Two towering mesas joined by one thick stone bridge.',make(P){
+  const top=SEA+100*P.h|0;
+  land((x,z)=>{const a=radial(x,z,C-52,C,13,20*P.t)[0],b=radial(x,z,C+52,C,13,20*P.t)[0];return Math.min(a,b)<34*P.w?top+eroded(x/16,z/16,3,1)*7:SEA+2+eroded(x/30,z/30,4,1)*17},{rock:strataR,green:1.7});
+  for(let x=C-30;x<=C+30;x++){const t=(x-C)/30,th=10+t*t*30,W=11*P.w;
+    for(let o=-W|0;o<=W;o++)for(let k=0;k<th*(1-.4*(o/W)**2);k++)put(x,top-k+(noise(x/7,o/7)*3|0),C+o,k<2?M.grass:strataR(x,top-k,C+o))}
+  green(.17)}},
+'120 Skylight cavern':{text:'A huge dome cave with a hole in the roof lighting a forest below.',make(P){
+  land((x,z)=>SEA+44*P.h+Math.exp(-((Math.hypot(x-C,z-C)/78)**2))*46*P.h+eroded(x/34,z/34,5,P.t)*18,{rock:strataL});
+  const R=66*P.w;
+  for(let y=SEA+2;y<SEA+75*P.h;y++)for(let z=0;z<N;z++)for(let x=0;x<N;x++){const d=Math.hypot((x-C)/R,(y-SEA)/(60*P.h),(z-C)/R)+(noise(x/11+y/17,z/11)-.5)*.25;
+    if(d<1)put(x,y,z,0);else if(z>C&&Math.abs(x-C)<26*P.w-(y-SEA)*.35&&z<C+100)put(x,y,z,0)}
+  for(let y=SEA+30;y<H;y++)for(let a=-24;a<=24;a++)for(let b=-24;b<=24;b++)if(Math.hypot(a,b)<19*P.w+(noise(a/5,b/5)-.5)*9)put(C+a,y,C+b,0);
+  for(let i=0;i<150;i++){const x=C+(rnd()-.5)*70|0,z=C+(rnd()-.5)*70|0;if(get(x,SEA+2,z))continue;let y=SEA+2;while(y>0&&!get(x,y,z))y--;if(get(x,y,z)!==M.water)tree(x,y,z,2+rnd()*3|0,false)}
+  green()}},
+};
+
+// ---- landmarks, terrain, caves, Nether, End ----
+COL.push(0x7a3636,0x5e2828,0x4d3b30,0x2e292f,0x9e2b2b,0x1f7a74,0x8c1616,0x178d86,0xffb45a,0xf5d070,0xdde3a5,0xc7ce8d,0x7d5a8c,0xd8b8e0,0xa97ba9,0x1a1424,0xd8d2bc,0x8fe0b0,0x5f7f2e,0x8a6b55,0x4a4a50); // 45..65
+Object.assign(M,{neth:45,neth2:46,soul:47,black:48,nyl:49,wnyl:50,wart:51,wwart:52,shroom:53,gs:54,es:55,es2:56,chorus:57,chflow:58,purpur:59,obs:60,bone:61,glow:62,moss:63,drip:64,deep:65});
+
+// block helpers
+const each=fn=>{for(let y=0;y<H;y++)for(let z=0;z<N;z++)for(let x=0;x<N;x++)fn(x,y,z)};
+const fillTo=(top,mat)=>each((x,y,z)=>{if(y<=top)grid[idx(x,y,z)]=mat(x,y,z)});
+const rock=(x,y,z)=>y+noise(x/30,z/30)*6<48?M.deep:granite(x,y,z), netherR=beds([M.neth,11],[M.neth2,3]), endR=(x,y,z)=>noise(x/8,z/8+y/13)>.6?M.es2:M.es;
+// a room: noisy ellipsoid of air (or liquid below level)
+function room(cx,cy,cz,rx,ry,rz,rough=.22){stone(cx,cy,cz,rx,ry,rz,0,rough)}
+const floorAt=(x,z,from)=>{let y=from;while(y>0&&!get(x,y,z))y--;return y};
+const ceilAt=(x,z,from)=>{let y=from;while(y<H-1&&!get(x,y,z))y++;return y};
+const pool=(level,mat,minY=2)=>each((x,y,z)=>{if(y<=level&&y>=minY&&!grid[idx(x,y,z)])grid[idx(x,y,z)]=mat});
+// stalactites and stalagmites
+function drips(n,from,mat,maxL){for(let i=0;i<n;i++){const x=8+rnd()*(N-16)|0,z=8+rnd()*(N-16)|0;if(get(x,from,z))continue;
+  const c=ceilAt(x,z,from),f=floorAt(x,z,from),L=4+rnd()*rnd()*maxL,r=1+L*.11;
+  if(c<H-2)tube(t=>[x,c-L*t,z],t=>r*(1-t),mat,L);
+  if(rnd()<.55&&f>1&&get(x,f,z)!==M.water&&get(x,f,z)!==M.lava)tube(t=>[x,f+L*.7*t,z],t=>r*1.1*(1-t),mat,L)}}
+const vein=(n,from,mat,r=1.6)=>{for(let i=0;i<n;i++){const x=8+rnd()*(N-16)|0,z=8+rnd()*(N-16)|0;if(get(x,from,z))continue;const y=rnd()<.5?ceilAt(x,z,from):floorAt(x,z,from);stone(x,y,z,r*2,r,r*2,(X,Y,Z)=>get(X,Y,Z)?mat:0,.5)}};
+const fungus=(x,y,z,h,r,cap,stem)=>{tube(t=>[x+Math.sin(t*2+x)*2,y+h*t,z],t=>Math.max(1,r*.18*(1.3-t)),stem,h);stone(x,y+h,z,r,r*.45,r,(X,Y,Z)=>Y<y+h-1?(hash(X,Z)<.08?M.shroom:0):hash(X+Y,Z)<.05?M.shroom:cap,.18)};
+const finger=(pts,r0,r1,mat)=>{for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1],k=pts.length-1;
+  tube(t=>[mix(a[0],b[0],t),mix(a[1],b[1],t),mix(a[2],b[2],t)],t=>mix(r0,r1,(i+t)/k),mat,Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]))}};
+const plain=(amp=12,o={})=>land(valley(amp,36),o);
+
+const LANDMARKS={
+'Giant footprint':{text:'A human footprint the size of a village pressed into the spruce forest and filled with water.',make(P){
+  // along the foot (u) and across it (v): one smooth outline for the sole (heel, arch waist, ball) and five oval toes
+  const turn=seed*1.7,cs=Math.cos(turn),sn=Math.sin(turn),k=P.w*1.05;
+  const keys=[[-60,0],[-56,-11],[-45,-16],[-30,-13],[-15,-6],[0,-7],[14,-17],[27,-23],[38,-20],[42,-9],[39,5],[33,16],[24,23],[12,24],[-5,21],[-22,18],[-42,17],[-55,11]];
+  const sole=[];
+  keys.forEach((p1,i)=>{const n=keys.length,p0=keys[(i+n-1)%n],p2=keys[(i+1)%n],p3=keys[(i+2)%n];
+    for(let t=0;t<1;t+=.125)sole.push([0,1].map(j=>.5*(2*p1[j]+(p2[j]-p0[j])*t+(2*p0[j]-5*p1[j]+4*p2[j]-p3[j])*t*t+(3*p1[j]-p0[j]-3*p2[j]+p3[j])*t*t*t)))});
+  // two toes run into the sole and one into its neighbour, as a real step smears them
+  const toes=[[56,-14,12,9,0],[52,2,8,5.5,8],[50,14,6.5,5,0],[44,22,5.5,4.5,6],[35,31.5,5,4,0]];
+  const smin=(a,b,r)=>{if(!r)return Math.min(a,b);const h=clamp(.5+.5*(b-a)/r,0,1);return mix(b,a,h)-r*h*(1-h)};
+  const local=(x,z)=>[((x-C)*cs+(z-C)*sn)/k,(-(x-C)*sn+(z-C)*cs)/k];
+  const d=(x,z)=>{let[u,v]=local(x,z);
+    // the rim is torn: broad slumps and small bites, never a drawn line
+    u+=(noise(x/15,z/15)-.5)*5+(noise(x/5,z/5)-.5)*1.5;v+=(noise(x/15+31,z/15)-.5)*5+(noise(x/5,z/5+17)-.5)*1.5;
+    let near=1e9,inside=false;
+    for(let i=0,j=sole.length-1;i<sole.length;j=i++){const[au,av]=sole[j],[bu,bv]=sole[i];
+      const du=bu-au,dv=bv-av,t=clamp(((u-au)*du+(v-av)*dv)/(du*du+dv*dv),0,1);
+      near=Math.min(near,Math.hypot(u-au-du*t,v-av-dv*t));
+      if((av>v)!==(bv>v)&&u<au+du*(v-av)/dv)inside=!inside}
+    let best=inside?-near:near;
+    for(const[pu,pv,a,b,r]of toes)best=smin(best,(Math.hypot((u-pu)/a,(v-pv)/b)-1)*Math.min(a,b),r);
+    return best*k};
+  terrain((x,z)=>{const e=d(x,z),[u,v]=local(x,z);
+    const hill=SEA+3+eroded(x/34,z/34,5,1)*9*P.h*ss(8,30,e);
+    if(e>0){
+      // earth squeezed out around the print: an uneven lip, high in places and gone in others
+      const lip=ss(0,3,e)*ss(14,4,e)*Math.max(0,noise(x/11,z/11)-.32)*11;
+      return hill+lip+(noise(x/4,z/4)-.5)*1.6}
+    // pressed deepest under the heel and the ball, barely under the arch; creases and ridges cross the floor
+    const press=Math.max(ss(20,4,Math.hypot(u+40,v)),ss(30,8,Math.hypot(u-18,v)),.25);
+    const crease=ss(.6,.78,noise(u/4.5+(noise(x/17,z/17)-.5)*3,v/19))*6;
+    // every floor column stays under water, or creases break the print into islets
+    return Math.min(SEA-2,SEA-2-ss(0,-10,e)*9*P.h*press+crease*ss(-2,-6,e)*.6+(noise(x/6,z/6)-.5)*2)},{water:SEA-1,top:M.grass,shore:M.sand,rock:granite,green:1.8});
+  // the forest stands back from the print, so its outline reads
+  for(let z=0;z<N;z++)for(let x=0;x<N;x++){const e=d(x,z);if(e>0&&e<9){const y=topAt(x,z);if(get(x,y,z)===M.grass)put(x,y,z,M.forest)}}
+  forest([M.grass],{density:.34,size:6})}},
+'Skull mountain':{text:'A weathered summit that reads as a giant skull from one side.',cam:{yaw:0,pitch:.2,ty:50},make(P){
+  const g=plain();const y=SEA+54*P.h;
+  stone(C,y,C,48*P.w,52*P.h,44,granite,.2*P.t);stone(C,y-38*P.h,C+14,30*P.w,22,30,granite,.2);
+  for(const s of[-1,1]){stone(C+s*19,y+4,C+42,13,15,22,0,.2)}
+  stone(C,y-16*P.h,C+44,6,11,18,0,.2);for(let i=-4;i<=4;i++)stone(C+i*6,y-38*P.h,C+44,1.6,9,12,0,.1);
+  for(let i=0;i<90;i++){const x=rnd()*N,z=rnd()*N,s=1+rnd()*4;stone(x,g.at(x,z),z,s,s,s,granite)}green(.16)}},
+'Giant stone hand':{text:'Five rock fingers as tall as a mountain, reaching out of the forest.',cam:{yaw:.25,pitch:.25,ty:55},make(P){
+  plain();const y=SEA+4;
+  finger([[C,y,C],[C,y+38*P.h,C]],26*P.w,28*P.w,granite);
+  for(const[dx,len,lean]of[[-24,62,-16],[-8,84,-5],[9,92,3],[25,76,14]])finger([[C+dx*.75,y+40*P.h,C],[C+dx,y+(40+len*.55)*P.h,C+3*P.t],[C+dx+lean,y+(40+len)*P.h,C+14*P.t]],10*P.w,4.5*P.w,granite);
+  finger([[C-22,y+14*P.h,C+4],[C-50,y+44*P.h,C+12],[C-52,y+76*P.h,C+18]],11*P.w,5*P.w,granite);green(.2)}},
+'Dragon spine ridge':{text:'A winding ridge with vertebra-shaped towers along its back.',make(P){
+  const path=t=>[18+t*(N-36),C+Math.sin(t*7+seed)*42*P.t];
+  land((x,z)=>{let d=9e9,u=0;for(let i=0;i<=80;i++){const p=path(i/80),q=(p[0]-x)**2+(p[1]-z)**2;if(q<d){d=q;u=i/80}}
+    return SEA+2+eroded(x/28,z/28,5,1)*14+Math.exp(-d/(380*P.w))*(22+Math.sin(u*3.14)*52)*P.h},{scree:true,green:1.4});
+  for(let i=1;i<15*P.a;i++){const t=i/(15*P.a),[x,z]=path(t),[X,Z]=path(t+.01),y=floorAt(x|0,z|0,H-20),L=(18+Math.sin(t*3.14)*30)*P.h,l=Math.hypot(X-x,Z-z),dx=(X-x)/l,dz=(Z-z)/l;
+    finger([[x,y-4,z],[x-dx*L*.35,y+L,z-dz*L*.35]],6*P.w,1.2,()=>M.bone)}
+  green()}},
+'Lava volcano':{text:'A 350-block cone with a lava crater and glowing flows.',make(P){
+  land((x,z)=>{const[d,a]=radial(x,z,C,C,20,16);const k=Math.max(0,1-d/(100*P.w));
+    let h=SEA+1+k**1.7*165*P.h+eroded(x/20,z/20,5,P.t)*18-ridged(a*9,d/60,3)*11*k;
+    if(d<20*P.w)h-=(20*P.w-d)*2.4;return h},{rock:(x,y,z)=>noise(x/9,y/5)>.5?M.bas:M.black,top:M.forest,green:.9,scree:false,treeline:SEA+30});
+  stone(C,SEA+128*P.h,C,13,6,13,M.lava,.1);
+  for(let i=0;i<Math.round(6*P.a);i++){let a=rnd()*6.28,r=15;for(;r<105;r++){a+=(noise(r/9,i*5)-.5)*.09;const x=C+Math.cos(a)*r|0,z=C+Math.sin(a)*r|0,y=floorAt(x,z,H-20);if(y<=SEA+3)break;for(let w=0;w<2+r/45;w++)put(x+w,y,z,M.lava)}}
+  forest([M.forest],{density:.2,max:SEA+30,size:4})}},
+'Great monolith':{text:'One smooth red rock the size of a town on a flat plain, like Uluru.',make(P){
+  plain(6,{top:M.dry,rock:strataR});
+  for(let y=SEA-4;y<SEA+68*P.h;y++){const t=(y-SEA)/(68*P.h);for(let z=C-70;z<C+70;z++)for(let x=C-95;x<C+95;x++){
+    const q=Math.hypot((x-C)/(80*P.w),(z-C)/(46*P.w)),a=Math.atan2(z-C,x-C),flute=(ridged(a*14,y/70,3)-.5)*.13*P.t;
+    if(q+flute<(1-clamp(t,0,1)**3.4)*(1.02+noise(x/22,z/22)*.12))put(x,y,z,noise(a*30,y/40)>.66?M.redD:M.redA)}}}},
+'Whale bone coast':{text:'Stone ribs and a skull arching out of a beach.',make(P){
+  land((x,z)=>SEA-8+ss(40,150,z)*18+eroded(x/34,z/34,5,1)*9,{rock:strataS,top:M.sand});
+  for(let i=0;i<9;i++){const x=42+i*17,R=(42-Math.abs(i-3)*4)*P.h,y=SEA-6;
+    for(const s of[-1,1])tube(t=>[x+t*t*10*P.t,y+Math.sin(t*2.5)*R,C+s*(30*P.w-Math.sin(t*1.5708)*24*t)],t=>5*P.w*(1-t)+1,M.bone,R*2)}
+  finger([[36,SEA+3,C],[N-30,SEA+10,C]],6,3,()=>M.bone);stone(24,SEA+12,C,22,15,18,M.bone,.14);for(const s of[-1,1])stone(20,SEA+17,C+s*16,6,6,6,0,.1)}},
+'World stump':{text:'The petrified stump of a tree 250 blocks wide, roots included.',make(P){
+  plain(14);const R=46*P.w,T=(78*P.h)|0,bark=(x,y,z)=>noise(Math.atan2(z-C,x-C)*16,seed)>.65?M.wood:M.trunk;// ribs run straight up the trunk
+  for(let y=SEA-6;y<SEA+T+30;y++)for(let z=0;z<N;z++)for(let x=0;x<N;x++){const d=Math.hypot(x-C,z-C),a=Math.atan2(z-C,x-C);
+    const rr=R*(1+.5*(1-ss(0,.45,(y-SEA)/T))*ss(.4,.8,noise(a*5,seed)))+(noise(a*14,y/22)-.5)*7;
+    const top=SEA+T+(ridged(a*6,d/19,3)-.5)*30*P.t*ss(R*.4,R,d);
+    if(d<rr&&y<top)put(x,y,z,d<R-5&&y>top-2?((d/5|0)%2?M.wood:M.ring):bark(x,y,z))}
+  for(let i=0;i<9;i++){const a=i*.7+rnd()*.4,l=40+rnd()*40;tube(t=>[C+Math.cos(a)*(R*.8+l*t),SEA+26*(1-t)**2,C+Math.sin(a)*(R*.8+l*t)],t=>11*(1-t)+2,M.wood,l)}green(.2)}},
+'Ammonite ridge':{text:'A rock ridge coiled like a fossil shell, rising toward its centre.',make(P){
+  land((x,z)=>{const d=Math.hypot(x-C,z-C),a=Math.atan2(z-C,x-C);const turn=(d/(30/P.a**.5)-a/6.283+10)%1;
+    const ridge=ss(.2,.48,turn)*ss(.86,.56,turn)*ss(104,74,d),ribs=1+Math.sin(a*26+d*.3)*.13*P.t;
+    return SEA+2+eroded(x/30,z/30,4,1)*7+ridge*(20+(1-d/110)*72)*P.h*ribs},{rock:strataL,green:1.3});green(.12)}},
+'Sleeping giant':{text:'A mountain range that looks like a person lying on their back.',cam:{yaw:0,pitch:.18,ty:30},make(P){
+  plain();const b=(x,y,rx,ry,rz)=>stone(x,SEA+y*P.h,C,rx,ry*P.h,rz*P.w,granite,.2*P.t);
+  b(34,20,22,24,22);b(34,38,7,13,7);b(62,12,14,12,14);b(94,22,36,30,28);b(132,14,30,20,24);b(162,22,16,26,20);b(188,12,28,14,20);b(206,24,9,22,16);green(.22)}},
+'Seven sisters':{text:'Seven colossal free-standing needles in a row across a lake.',make(P){
+  land((x,z)=>SEA-9+ss(34,80,Math.abs(z-C-Math.sin(x/40)*14))*24+eroded(x/30,z/30,5,P.t)*12,{green:1.5});
+  for(let i=0;i<7;i++){const x=26+i*29,z=C+Math.sin((26+i*29)/40)*14+(hash(i,seed)-.5)*16;pillar(x,z,SEA-8,(70+Math.sin((i+.5)/7*3.14)*90)*P.h,(7+hash(seed,i)*4)*P.w,{rock:strataL,rough:P.t})}green(.15)}},
+};
+
+// ---- landmarks drawn from the user's pictures; ids from 74 up, mapped to blocks in Materials.java ----
+while(COL.length<74)COL.push(0);
+COL.push(0x3d3d45,0x55545c,0x6d6b72,0xd8b020,0xf2cd38,0xbfc2bd,0x9da1a4,0xd9a93a,0x5a3d22,0x8a8780,0xdfeef2,0x1b6486,0x2385a8,0x2fb6d0,0xeef6f8,0x9a3b32);
+Object.assign(M,{dk1:74,dk2:75,dk3:76,gold:77,gold2:78,pale:79,pale2:80,ochre:81,trunk:82,ruin:83,foam:84,deepw:85,mid:86,aqua:87,spray:88,figure:89});
+while(COL.length<96)COL.push(0);COL.push(0x8e2a25,0x3f2a16,0x857f7a);Object.assign(M,{vermilion:96,beam:97,path:98,white:22});
+COL[68]=0x75805f;COL[90]=0x828282;COL[91]=0xb8945f;Object.assign(M,{mcobble:68,cobble:90,ring:91});
+// flat pad of golden leaves with a ragged rim
+function gpad(x,y,z,r,h){for(let a=-r-1|0;a<=r+1;a++)for(let b=-r-1|0;b<=r+1;b++)for(let c=0;c<h;c++){
+  const d=Math.hypot(a,b)/(r*(1-.45*c/h))+(noise((x+a)/2.3,(z+b+c*7)/2.3)-.5)*.5;
+  if(d<1)put(x+a|0,y+c|0,z+b|0,c>=h-1||hash(x+a+c,z+b)<.25?M.gold2:M.gold)}}
+function goldTree(x,y,z,s){for(let i=0;i<=s;i++)put(x,y+i,z,M.trunk);gpad(x,y+s,z,s*.9+1,Math.max(2,s*.7|0))}
+const topAt=(x,z)=>{for(let y=H-1;y>0;y--)if(grid[idx(x,y,z)])return y;return 0};
+// fluted rock: vertical ribs of three greys
+const ribs=(a,b,c)=>(x,y,z)=>{const n=noise(x/2.2+noise(y/14,z/9)*2,z/2.2+y/40);return n>.62?c:n<.38?a:b};
+function sea(){terrain((x,z)=>SEA-7+eroded(x/30,z/30,4,1)*5,{water:SEA,top:M.sandA,shore:M.sand,rock:()=>M.graniteD,green:0})}
+
+function brokenCrown(P){
+  sea();
+  const C=N/2,R=52*P.w,rock=ribs(M.dk1,M.dk2,M.dk3),gate=Math.PI/4; // the gate faces the camera
+  const da=(a,b)=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)));
+  // five uneven points of the crown, the tallest at the back
+  const points=[[gate+Math.PI,68,.55],[gate+2.05,46,.36],[gate-2.1,55,.36],[gate+.95,30,.25],[gate-1.0,36,.25]];
+  for(let z=0;z<N;z++)for(let x=0;x<N;x++){
+    const dx=x-C,dz=z-C,a=Math.atan2(dz,dx),d=Math.hypot(dx,dz);
+    const wob=(noise(a*3+9,seed)-.5)*16+(noise(x/3.1,z/3.1)-.5)*5;
+    const out=R+13+wob*.7,inn=R-13+wob*.4;
+    if(d>out||d<inn-9)continue;
+    let h=23+(noise(a*5,3)-.5)*10;
+    for(const[pa,ph,w]of points){const t=da(a,pa)/w;if(t<1)h=Math.max(h,mix(ph*P.h,h,t*t))}
+    h+=(hash(Math.floor((x+noise(z/5,1)*3)/3),Math.floor((z+noise(x/5,2)*3)/3))-.5)*4;
+    let terr=false;
+    if(d<R-3){const step=Math.floor((d-(inn-9))/6.5);h=Math.min(h,5+step*8);terr=true}
+    if(da(a,gate)<.3)continue;
+    const top=SEA+Math.round(h);
+    for(let y=SEA-6;y<=top;y++){
+      // the outer wall is undercut at the water and ledged above
+      const lip=noise(y/4,a*14)>.64?1.8:0,under=y<SEA+4?-2.5:0;
+      if(!terr&&d>out-2+lip+under)continue;
+      put(x,y,z,rock(x,y,z));
+    }
+    if(get(x,top,z))put(x,top,z,hash(x,z)<(terr?.85:.6)?M.moss:M.dk3);
+  }
+  // the gate: one thick natural arch over the gap, high enough to sail under
+  for(let i=0;i<=80;i++){const t=i/80,a=gate-.36+t*.72,rr=R+Math.sin(t*Math.PI)*3;
+    const y=SEA+9+Math.sin(t*Math.PI)*9;
+    ball(C+Math.cos(a)*rr,y,C+Math.sin(a)*rr,4.6+Math.abs(t-.5)*5,rock)}
+  for(let x=0;x<N;x++)for(let z=0;z<N;z++){const d=Math.hypot(x-C,z-C),a=Math.atan2(z-C,x-C);
+    if(da(a,gate)<.36&&Math.abs(d-R)<12){const y=topAt(x,z);if(y>SEA+9)put(x,y,z,M.moss)}}
+  // the tallest point leans out over the sea as a long prow with hanging rock
+  const pa=gate+Math.PI,px=C+Math.cos(pa)*R,pz=C+Math.sin(pa)*R;
+  for(let i=0;i<=60;i++){const t=i/60,a=pa-t*.7,rr=R+t*22,x=C+Math.cos(a)*rr,z=C+Math.sin(a)*rr,y=SEA+54*P.h+t*12,r=11*(1-t*.82)+1.5;
+    for(let a2=-r|0;a2<=r;a2++)for(let b=-r|0;b<=r;b++){const d=Math.hypot(a2,b)/r;if(d>1)continue;
+      const X=x+a2|0,Z=z+b|0,down=(1-d*d)*(20*(1-t)+4)*(.65+noise(X/2.4,Z/2.4)*.7);
+      for(let Y=y-down|0;Y<=y+1;Y++)put(X,Y,Z,rock(X,Y,Z));put(X,(y+1|0),Z,M.moss)}}
+  // ruined watchtower on the high point
+  const tx=C+Math.cos(pa+.14)*R|0,tz=C+Math.sin(pa+.14)*R|0,ty=topAt(tx,tz)-2;
+  for(let a=-6;a<=6;a++)for(let b=-6;b<=6;b++){const d=Math.hypot(a,b);if(d>6.2||d<4.4)continue;
+    const h=12+(noise((tx+a)/2.5,(tz+b)/2.5)*9|0);for(let y=0;y<h;y++)if(!(y>3&&y<6&&(a+b)%4===0))put(tx+a,ty+y,tz+b,hash(tx+a+y,tz+b)<.3?M.dk3:M.ruin)}
+  // waterfalls down the outer wall
+  for(const off of[1.45,1.6,-1.55,-2.75]){const a=gate+off;
+    for(let r=R+26;r>R-6;r-=.5){const x=C+Math.cos(a)*r|0,z=C+Math.sin(a)*r|0,y=topAt(x,z);
+      if(y>SEA+3){const X=C+Math.cos(a)*(r+1)|0,Z=C+Math.sin(a)*(r+1)|0;
+        for(const[ex,ez]of[[0,0],[1,0],[0,1]]){for(let k=SEA+1;k<=y;k++)put(X+ex,k,Z+ez,M.water);put(X+ex,SEA+1,Z+ez,M.foam)}break}}}
+  // golden trees on the terraces and along the rim
+  for(const[x,z]of spots(150,30,8)){const d=Math.hypot(x-C,z-C),y=topAt(x|0,z|0);
+    if(d<R+10&&d>R-22&&y>SEA+3&&get(x|0,y,z|0)===M.moss&&hash(x|0,z|0)<.55)goldTree(x|0,y+1,z|0,3+(hash(z|0,x|0)*5|0))}
+}
+
+function goldenSentinel(P){
+  const C=N/2,coast=z=>0;
+  // a cove: land at the back, sand, then sea toward the camera
+  const g=terrain((x,z)=>{const s=(x-C)*.71+(z-C)*.71+noise(x/28,z/28)*24-12;return SEA+mix(9,-8,ss(-34,26,s))+eroded(x/24,z/24,4,1)*3},
+    {water:SEA,top:M.moss,shore:M.sand,rock:()=>M.granite,green:.7});
+  for(let z=0;z<N;z++)for(let x=0;x<N;x++){const y=g.at(x,z)|0;if(y<SEA+4&&y>=SEA-1)put(x,y,z,M.sand)}
+  const pale=ribs(M.pale2,M.pale,M.pale);
+  const rock=(x,y,z)=>noise(x/3+7,z/3+y/22)>.74?M.ochre:y<SEA+12&&noise(x/9,z/9+y/9)>.45?M.dk3:pale(x,y,z);
+  // two pale stacks lean together into a natural gate; the left one is the giant
+  const big=[C-20,C-8],small=[C+22,C-30];
+  const stack=(bx,bz,hx,hz,hgt,r0,r1)=>{for(let y=SEA-6;y<SEA+hgt;y++){const t=(y-SEA+6)/(hgt+6),
+      r=mix(r0,r1,ss(.15,.55,t))*(1-.28*Math.sin(t*Math.PI*1.1))+ss(.72,1,t)*r1*.45,x=bx+hx*t*t,z=bz+hz*t*t;
+    for(let a=-r*1.5|0;a<=r*1.5;a++)for(let b=-r*1.5|0;b<=r*1.5;b++){const ang=Math.atan2(b,a),
+      fl=(noise(ang*3.2+bx,y/30)-.5)*.55+(noise(ang*9,y/9+bz)-.5)*.2;
+      if(Math.hypot(a,b)<r*(1+fl))put(x+a|0,y,z+b|0,rock(x+a|0,y,z+b|0))}}
+    return[bx+hx|0,SEA+hgt,bz+hz|0]};
+  const A=stack(big[0],big[1],14*P.w,14*P.w,54*P.h,19,16),B=stack(small[0],small[1],-12,10,30*P.h,11,9);
+  // slabs that bridge the two heads, leaving the way through open below
+  for(let i=0;i<=40;i++){const t=i/40,x=mix(A[0],B[0],t),z=mix(A[2],B[2],t),y=mix(A[1]-10,B[1]-4,t)+Math.sin(t*Math.PI)*5;
+    stone(x,y,z,6,4.5,6,rock,.3)}
+  // the cave at the foot of the giant
+  const cx=big[0]+10,cz=big[1]+13;
+  for(let y=SEA+1;y<SEA+13;y++)for(let a=-22;a<=8;a++)for(let b=-22;b<=8;b++){const d=Math.hypot(a-(b)*0,b),u=Math.hypot(a,b,(y-SEA-3)*1.3);
+    if(u<11+noise(a/4,b/4+y/4)*3)put(cx+a|0,y,cz+b|0,0)}
+  // green caps with hanging growth
+  const caps=[];for(let z=1;z<N-1;z++)for(let x=1;x<N-1;x++){const y=topAt(x,z);if(y>=SEA+18&&get(x,y,z))caps.push([x,y,z])}
+  for(const[x,y,z]of caps){put(x,y,z,M.moss);const n=hash(x,z)*7|0;
+    for(const[ox,oz]of[[1,0],[-1,0],[0,1],[0,-1]]){if(hash(x+ox*7,z+oz*7)>.4)continue;
+      for(let k=1;k<n;k++){if(get(x+ox,y-k,z+oz))break;put(x+ox,y-k,z+oz,M.leaf2)}}}
+  // the sentinel: a twisted trunk on the giant's head, limbs reaching out over the cove in flat golden pads
+  const[tx,ty,tz]=[A[0]-4,A[1],A[2]-4];
+  let knots=0;const limb=(p,r0,r1)=>gnarl([p[0],p[1],[(p[1][0]+p[2][0])/2,p[1][1]-3,(p[1][2]+p[2][2])/2],p[2]],r0,r1,brownBark,++knots*6.7);
+  limb([[tx,ty-2,tz],[tx-7,ty+12,tz+3],[tx+2,ty+24,tz]],4.5,2.2);
+  const tips=[[2,38,0],[26,27,10],[-18,31,12],[6,30,28],[-24,21,-4],[22,35,-12],[-6,43,-10],[34,17,24]];
+  const from=[[2,24,0],[-1,16,1],[-2,18,1],[0,20,0],[-4,11,2],[2,23,0],[1,24,0],[20,23,8]];
+  tips.forEach(([u,h,v],i)=>{const[a,b,c]=from[i];
+    limb([[tx+a,ty+b,tz+c],[tx+(a+u)/2,ty+Math.max(b,h)+2,tz+(c+v)/2],[tx+u,ty+h,tz+v]],1.9,.8);
+    gpad(tx+u,ty+h,tz+v,i===0?15:i===7?7:11,i===0?6:4)});
+  // thin roots creeping down the face of the giant, wandering sideways and hugging the rock
+  for(let k=0;k<5;k++){let an=.2+k*.55+hash(k,31)*.3;const l=14+hash(k,32)*18;
+    for(let s=0;s<l;s++){an+=(noise(k*9,s/6)-.5)*.22;const y=ty-9-s,q=(y-SEA+6)/(A[1]-SEA+6),cx0=big[0]+14*P.w*q*q,cz0=big[1]+14*P.w*q*q;
+      let d=0;while(d<30&&get(cx0+Math.cos(an)*d|0,y,cz0+Math.sin(an)*d|0))d++;
+      if(d>1&&d<30)ball(cx0+Math.cos(an)*d,y,cz0+Math.sin(an)*d,s<l*.4?1.3:.8,M.trunk)}}
+  // stepping stones up from the beach, and loose boulders
+  for(let i=0;i<22;i++){const t=i/21,x=mix(C+22,cx+3,t)+Math.sin(i*.9)*3|0,z=mix(C+26,cz+2,t)|0,y=topAt(x,z);
+    for(let a=0;a<3;a++)for(let b=0;b<2;b++)if(y<SEA+16)put(x+a,y,z+b,M.pale2)}
+  for(const[x,z,r]of[[C+38,C+28,4],[C+8,C+40,3],[C+46,C-6,6],[C-30,C+34,5],[C+28,C+46,2.5]])stone(x,SEA+1,z,r,r*.9,r,rock,.3,.8);
+  for(const[x,z]of spots(60,24,9)){const y=topAt(x|0,z|0);if(get(x|0,y,z|0)===M.moss&&Math.hypot(x-tx,z-tz)>34)tree(x|0,y,z|0,3+(hash(x|0,z|0)*3|0),false)}
+}
+// a square stone beam: centre, heading, how far its long side rises, and half sizes (long, wide, thick)
+function beam(cx,cy,cz,head,tilt,roll,L,W,T){
+  const ch=Math.cos(head),sh_=Math.sin(head),ct=Math.cos(tilt),st=Math.sin(tilt),cr=Math.cos(roll),sr=Math.sin(roll);
+  const a=[ch*ct,st,sh_*ct],s0=[-sh_,0,ch],u0=[-ch*st,ct,-sh_*st];
+  const b=[0,1,2].map(i=>s0[i]*cr+u0[i]*sr),c=[0,1,2].map(i=>u0[i]*cr-s0[i]*sr);
+  const R=Math.ceil(Math.hypot(L,W,T))+1;
+  for(let y=-R;y<=R;y++)for(let z=-R;z<=R;z++)for(let x=-R;x<=R;x++){
+    const p=x*a[0]+y*a[1]+z*a[2],q=x*b[0]+y*b[1]+z*b[2],r=x*c[0]+y*c[1]+z*c[2];
+    if(Math.abs(p)>L||Math.abs(q)>W||Math.abs(r)>T)continue;
+    // broken corners
+    if((Math.abs(p)/L+Math.abs(q)/W+Math.abs(r)/T)>2.55+noise((cx+x)/3.3,(cz+z+y)/3.3)*.5)continue;
+    const edge=Math.abs(q)>W-1||Math.abs(r)>T-1;
+    const stripe=Math.floor((Math.abs(r)>T-1?q:r)/2.2+noise(p/9,cx)*.8)&1;
+    put(cx+x|0,cy+y|0,cz+z|0,edge&&stripe?M.pale2:M.pale)}
+}
+function fallenColossi(P){
+  const C=N/2,base=SEA+4;
+  // one turf ground, so the fallen stone reads against it
+  const g=terrain((x,z)=>base+eroded(x/34,z/34,4,1)*7+Math.max(0,1-Math.hypot(x-C,z-C)/62)*9,
+    {water:0,top:M.grass,rock:()=>M.granite,green:9});
+  const at=(dx,dz,up)=>[C+dx,g.at(C+dx,C+dz)+up,C+dz];
+  const k=P.w;
+  // the great block stuck corner-down in the middle, and what broke off around it
+  beam(...at(0,0,24*P.h),.5,.34,.3,18*k,18*k,17*k);
+  // {dx,dz,lift,heading,tilt,roll,long,wide,thick}
+  for(const[dx,dz,up,h,tl,rl,L,W,T]of[
+    [-20,8,25,2.5,1.0,.3,31,7,7],[16,-19,30,-.9,1.15,.1,33,7,6],[27,4,26,.15,.42,.5,26,7,7],[20,20,11,.9,.75,.2,17,6,6],
+    [2,24,13,1.9,1.05,.6,20,5,5],[-23,-20,22,-2.3,.9,.1,26,6,6],[-4,-27,28,-1.6,1.45,.4,27,6,6],[35,-12,13,-.3,.28,.2,19,5,5],
+    [-38,14,8,2.9,.2,.7,15,7,7],[-47,-2,12,-2.9,1.3,.2,14,8,7],[-52,18,6,2.4,.5,.3,11,6,6],[-35,30,4,1.4,.12,.1,13,5,4],
+    [6,42,4,.4,.05,.2,9,6,3],[31,31,5,.8,1.4,.5,7,5,5],[48,8,3,.1,.04,0,12,4,3],[44,24,2,-.6,.08,.4,8,4,3],
+    [-14,38,3,2.2,.15,.9,7,4,4],[-58,-10,9,-2.6,1.2,.6,10,6,6]])
+    beam(...at(dx*k,dz*k,up*P.h),h,tl,rl,L,W,T);
+  // turf and hanging tufts on whatever faces the sky
+  for(let z=0;z<N;z++)for(let x=0;x<N;x++){const y=topAt(x,z),v=get(x,y,z);
+    if(v!==M.pale&&v!==M.pale2&&v!==M.ruin)continue;
+    const n=noise(x/5.5,z/5.5);if(n>.66&&y>base+12){put(x,y,z,M.moss);if(n>.74)put(x,y+1,z,M.leaf2)}}
+}
+// screen coordinates: u to the right, v toward the camera
+const UV=(u,v)=>[N/2+(u+v)*.71|0,N/2+(v-u)*.71|0];
+const P3=(u,y,v)=>{const[x,z]=UV(u,v);return[x,y,z]};
+const bez=p=>t=>{const u=1-t;return[0,1,2].map(k=>u*u*u*p[0][k]+3*u*u*t*p[1][k]+3*u*t*t*p[2][k]+t*t*t*p[3][k])};
+const whiteRock=strataL;
+// a floating isle: flat ragged top, rock tapering to hanging points below
+function skyIsle(cx,cy,cz,rx,rz,deep,rock){
+  for(let a=-rx-3|0;a<=rx+3;a++)for(let b=-rz-3|0;b<=rz+3;b++){
+    const x=cx+a|0,z=cz+b|0,d=Math.hypot(a/rx,b/rz)+(noise(x/6,z/6)-.5)*.5;if(d>=1)continue;
+    const down=(1-d*d)*deep*(.45+noise(x/5,z/5)*.9)+(hash(x>>1,z>>1)<.06?deep*.45:0),up=noise(x/7,z/7)*3|0;
+    for(let y=cy-down|0;y<cy+up;y++)put(x,y,z,rock(x,y,z));
+    put(x,cy+up,z,M.moss)}
+}
+// wood is never a smooth pipe: the path kinks, the girth swells into knots and the bark is deeply ribbed
+function gnarl(pts,r0,r1,mat,id){
+  const path=bez(pts);let len=0;for(let i=0;i<12;i++){const a=path(i/12),b=path((i+1)/12);len+=Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2])}
+  const steps=Math.max(10,Math.ceil(len*1.3)),kink=1.2+Math.min(r0,6)*.55;
+  for(let i=0;i<=steps;i++){const q=i/steps,s=q*len,p=path(q),env=Math.min(1,q*4,(1-q)*5+.3);
+    const off=k=>((noise(id+s/11,k*7.3)-.5)*2.2+(noise(id+s/4,k*3.1+20)-.5)*.9)*kink*env;
+    const cx=p[0]+off(1),cy=p[1]+off(2)*.5,cz=p[2]+off(3),knot=noise(id*3+s/5,9);
+    const r=Math.max(.8,mix(r0,r1,q)*(.72+noise(id,s/7)*.5+(knot>.68?(knot-.68)*2.4:0)));
+    const k=Math.ceil(r*1.7);
+    for(let y=-Math.ceil(r);y<=Math.ceil(r);y++)for(let z=-k;z<=k;z++)for(let x=-k;x<=k;x++){
+      const d=Math.hypot(x,y*1.15,z);if(d>r*1.6)continue;
+      const an=Math.atan2(z,x)+s/13+noise(id,s/9)*1.5,rib=(noise(an*2.6+id,s/23)-.5)*.95+(noise(an*6,s/9+id)-.5)*.3;
+      if(d<r*(1+(r>1.4?rib:0))){const X=cx+x|0,Y=cy+y|0,Z=cz+z|0;put(X,Y,Z,typeof mat==='function'?mat(X,Y,Z,rib):mat)}}
+  }
+}
+const brownBark=(x,y,z,rib)=>rib<-.12||noise(x/2.5+z/2.5,y/9)>.72?M.wood:M.trunk;
+// a crown made of many uneven tufts with sky between them, never one neat disc
+function tufts(x,y,z,r,id,pick){
+  const n=5+(hash(id*11|0,3)*4|0);
+  for(let i=0;i<n;i++){const an=i*2.4+hash(i,id*7|0)*1.6,d=i?r*(.35+hash(id*5|0,i)*.45):0,rr=r*(i?.34+hash(i*9,id|0)*.24:.58);
+    const Y=y+(hash(i*13,id*3|0)-.5)*r*.35;
+    stone(x+Math.cos(an)*d,Y,z+Math.sin(an)*d,rr,Math.max(2,rr*.55),rr,(a,b,c)=>pick(a,b,c,Y),.34)}
+}
+const leafTint=(a,b,c,Y)=>b>Y+.5&&noise(a/3,c/3)>.35?M.leaf:noise(a/2.5,c/2.5+b/2)>.55?M.leaf2:M.leaf2; // no moss crowns: the mod grows the trees
+// a wide old tree: crooked trunk, limbs of unequal length that fork again, ragged crown
+function oldTree(x,y,z,s){
+  const id=(x*7+z*13)%97+1,top=[x+(hash(x,z)-.5)*s*.3,y+s*.42,z+(hash(z,x)-.5)*s*.3];
+  gnarl([[x,y-2,z],[x-s*.14,y+s*.14,z+s*.08],[x+s*.18,y+s*.3,z-s*.1],top],Math.max(1.4,s*.17),Math.max(1.1,s*.11),brownBark,id);
+  const limbs=4+(hash(x+3,z)*3|0);
+  for(let i=0;i<limbs;i++){const an=i*6.283/limbs+hash(i,x)*1.1,out=s*(.35+hash(i,z)*.6),up=s*(.18+hash(x,i*5)*.5),e=[top[0]+Math.cos(an)*out,top[1]+up,top[2]+Math.sin(an)*out];
+    const m=[top[0]+Math.cos(an+.7)*out*.45,top[1]+up*.3,top[2]+Math.sin(an+.7)*out*.45];
+    gnarl([top,m,[e[0],e[1]-up*.55,e[2]],e],Math.max(1,s*.085),.8,brownBark,id+i*4.7);
+    tufts(e[0],e[1]+1,e[2],s*(.22+hash(i*3,z)*.2),id+i*9,leafTint);
+    if(s>12){const f=[m[0]+Math.cos(an-1.1)*out*.4,m[1]+up*.5,m[2]+Math.sin(an-1.1)*out*.4];
+      gnarl([m,[m[0],m[1]+up*.25,m[2]],[f[0],f[1]-2,f[2]],f],Math.max(.9,s*.05),.7,brownBark,id+i*8.1);tufts(f[0],f[1],f[2],s*.17,id+i*21,leafTint)}}
+}
+const mossTops=(from,cover)=>{for(let z=0;z<N;z++)for(let x=0;x<N;x++){const y=topAt(x,z),v=get(x,y,z);
+  if(y>from&&(v===M.pale||v===M.pale2||v===M.ruin||v===M.scree)&&noise(x/8,z/8)<cover){put(x,y,z,M.moss);
+    if(hash(x,z)<.06)put(x,y+1,z,M.leaf2);
+    if(hash(z,x)<.09)for(let k=0,n=2+hash(x+7,z)*7|0;k<n;k++){if(get(x+1,y-k,z))break;put(x+1,y-k,z,M.leaf2)}}}};
+
+// an angular block, turned and tipped; a seated one keeps its top joined and gets an open joint around its lower half
+function chunk(cx,cy,cz,R,head,tilt,mat,seated){
+  const ch=Math.cos(head),sh_=Math.sin(head),ct=Math.cos(tilt),st=Math.sin(tilt),k=Math.ceil(R*2);
+  for(let y=-k;y<=k;y++)for(let z=-k;z<=k;z++)for(let x=-k;x<=k;x++){
+    const u=x*ch+z*sh_,w=-x*sh_+z*ch,a=u*ct+y*st,b=-u*st+y*ct;
+    const box=Math.max(Math.abs(a)/R,Math.abs(b)/(R*.8),Math.abs(w)/(R*.85),(Math.abs(a)+Math.abs(b)+Math.abs(w))/(R*2.35));
+    const X=cx+x|0,Y=cy+y|0,Z=cz+z|0;
+    if(box<=1)put(X,Y,Z,mat(X,Y,Z));
+    else if(seated&&box<=1+2.4/R&&y<R*.55)put(X,Y,Z,box<=1+1.2/R&&y>R*.2?M.dk3:0)}
+}
+function skyRoots(P){
+  const g=terrain((x,z)=>SEA-4+eroded(x/34,z/34,4,1)*9,{water:SEA-3,top:M.moss,shore:M.sand,rock:()=>M.granite,green:1.2});
+  for(const[x,z]of spots(160,10,8))if(noise(x/30,z/30)>.5){const y=g.at(x,z)|0;if(get(x|0,y,z|0)===M.moss)tree(x|0,y,z|0,3+(hash(x|0,z|0)*3|0),false)}
+  const H0=P.h;
+  // the great root: up from a pinched foot on the right, over the sky, back toward the far left
+  const path=bez([P3(52,SEA-6,-4),P3(78,SEA+70*H0,-14),P3(36,SEA+144*H0,-32),P3(-104,SEA+122*H0,-38)]);
+  // the arch stands only as far as BREAK: past it the tip has crumbled into falling rock
+  const BREAK=.8,girth=q=>(q<.28?mix(19,8,q/.28):mix(8,17,Math.sin((q-.28)/.72*Math.PI))+2)*P.w;
+  tube(t=>path(t*(BREAK-.06)),t=>girth(t*(BREAK-.06)),whiteRock,200);
+  // holes worn through the arch
+  for(const[q,r,du]of[[.55,6,3],[.68,5,-3],[.46,4,0]]){const c=path(q);for(let v=-24;v<=24;v++)ball(c[0]+(du+v)*.71,c[1]-3,c[2]+(v-du)*.71,r,0)}
+  for(const q of[.45,.57]){const c=path(q);skyIsle(c[0],c[1]+9|0,c[2],17-q*5,15,13,whiteRock)}
+  // the floating isle with the old tree, held on a beak of rock
+  const[tx,,tz]=P3(-24,0,-6),ty=SEA+66*H0|0;
+  skyIsle(tx,ty,tz,28,22,30,whiteRock);
+  oldTree(tx,ty+2,tz,30*P.w);
+  // the ledge to stand on in front, and small isles drifting far off
+  const[lx,,lz]=P3(-30,0,52);skyIsle(lx,SEA+34,lz,23,19,44,whiteRock);
+  for(const[u,v,y,r]of[[-72,-22,44,13],[-58,30,22,9],[30,-70,54,11],[16,46,12,7]]){const[x,,z]=P3(u,0,v);skyIsle(x,SEA+y,z,r,r*.8|0,r*1.6,whiteRock);oldTree(x,SEA+y+2,z,r*.8)}
+  mossTops(SEA+8,.62);
+  crumble(path,BREAK,girth,P);
+}
+
+// a tip caught mid-break: the missing part of the arch, cracked into pieces that fit together at the break
+// and only gradually part, shrink, sag and thin out; none has landed yet
+function crumble(path,from,girth,P){
+  const to=1,seeds=[];
+  const axis=q=>{const a=path(q-.01),b=path(q+.01),l=Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]);return[path(q),b.map((v,k)=>(v-a[k])/l),l/.02]};
+  for(let q=from-.1,i=0;q<to;i++){const s=clamp((q-from)/(to-from),0,1),[p,d,speed]=axis(q),R=girth(q)*(1-s*.55),c=mix(10,5.5,s);
+    const u=[-d[2],0,d[0]],ul=Math.hypot(u[0],u[2]);u[0]/=ul;u[2]/=ul;
+    const w=[d[1]*u[2]-d[2]*u[1],d[2]*u[0]-d[0]*u[2],d[0]*u[1]-d[1]*u[0]],n=Math.ceil(R/c);
+    for(let a=-n;a<=n;a++)for(let b=-n;b<=n;b++){const h=k=>(hash(i*31+a*7+k,b*13+i+k*5)-.5)*c*.8;
+      const x=a*c+h(1),y=b*c+h(2),f=h(3);if(Math.hypot(x,y)>R*.95)continue;
+      seeds.push({p,d,R,s,c,at:[0,1,2].map(k=>p[k]+u[k]*x+w[k]*y+d[k]*f),id:seeds.length})}
+    q+=c*.85/speed}
+  for(const e of seeds){
+    const near=seeds.filter(o=>o!==e&&Math.hypot(o.at[0]-e.at[0],o.at[1]-e.at[1],o.at[2]-e.at[2])<e.c*2.1);
+    const s=e.s,h=k=>hash(e.id+k*17,e.id*3+k)-.5;
+    // the further out, the more pieces are already gone
+    if(s>.7&&h(9)+.5<(s-.7)*1.2)continue;
+    const fall=s*s*(62+h(1)*30)*P.h,move=[h(2)*s*e.R*.6-e.d[0]*s*s*14,h(3)*s*e.R*.5-fall,h(4)*s*e.R*.6-e.d[2]*s*s*14];
+    if(e.at[1]+move[1]<SEA+16)continue;
+    const gap=s<.25?-9:(s-.25)*e.c*.35,k=Math.ceil(e.c);
+    for(let y=-k;y<=k;y++)for(let z=-k;z<=k;z++)for(let x=-k;x<=k;x++){
+      const v=[e.at[0]+x,e.at[1]+y,e.at[2]+z],me=Math.hypot(x,y,z);if(me>e.c*(.95-s*.3))continue;
+      const r=v.map((n,j)=>n-e.p[j]),along=r[0]*e.d[0]+r[1]*e.d[1]+r[2]*e.d[2];
+      if(Math.hypot(...r.map((n,j)=>n-e.d[j]*along))>e.R*(.86+noise(v[0]/6+v[1]/9,v[2]/6)*.3))continue;
+      if(near.some(o=>Math.hypot(v[0]-o.at[0],v[1]-o.at[1],v[2]-o.at[2])-me<gap))continue;
+      put(v[0]+move[0]|0,v[1]+move[1]|0,v[2]+move[2]|0,whiteRock(v[0]|0,v[1]|0,v[2]|0))}
+  }
+}
+
+function hangingCrag(P){
+  const C=N/2;
+  // a meadow that climbs to the right and falls away to the plain on the left
+  const g=terrain((x,z)=>{const u=(x-z)*.71;return SEA+mix(2,34,ss(-70,70,u+noise(x/30,z/30)*26-13))+eroded(x/28,z/28,4,1)*4},
+    {water:0,top:M.moss,rock:()=>M.granite,green:9});
+  const gy=(u,v)=>{const[x,z]=UV(u,v);return g.at(x,z)|0};
+  // the crag: a narrow neck that swells into a head leaning out over the slope
+  const[bx,,bz]=P3(62,0,-22),base=gy(62,-22)-6;
+  for(let k=0;k<=80;k++){const t=k/80,u=62-40*ss(.35,1,t),v=-22+10*t,r=(mix(20,13,ss(0,.3,t))+ss(.35,.8,t)*17-ss(.88,1,t)*9)*P.w;
+    stone(...P3(u,base+t*78*P.h,v),r,7,r*.85,whiteRock,.42,.9)}
+  // second stack behind, and two needles far down the slope
+  for(const[u,v,h,r]of[[14,-58,48,13],[-30,-50,44,7],[-38,-56,30,5],[-22,-62,20,7]]){const y=gy(u,v)-4;
+    for(let k=0;k<=30;k++){const t=k/30,rr=r*(1-t*.62)*(.85+noise(k/4,r)*.35);stone(...P3(u+Math.sin(t*5)*2,y+t*h*P.h,v),rr,4,rr*.8,whiteRock,.4)}}
+  // boulders, thickest under the crag
+  for(const[u,v,r]of[[48,30,15],[24,8,9],[2,18,5],[-12,34,4],[34,50,7],[-30,8,4],[12,-14,6],[62,8,8],[-2,52,3],[20,34,3],[-46,26,3],[44,-2,5]])
+    stone(...P3(u,gy(u,v)+r*.25,v),r*1.15,r*.62,r*.85,whiteRock,.3,.9);
+  // the trail, stepping stones beside it, flowers
+  const trail=bez([P3(-60,0,70),P3(4,0,44),P3(-34,0,12),P3(16,0,-32)]);
+  for(let i=0;i<=260;i++){const p=trail(i/260);for(let a=-5;a<=5;a++)for(let b=-5;b<=5;b++){const x=p[0]+a|0,z=p[2]+b|0,y=Math.round(g.at(x,z));
+    if(Math.hypot(a,b)<4+noise(x/6,z/6)*3&&get(x,y,z))put(x,y,z,hash(x,z)<.14?M.pale:M.sandB)}}
+  for(let z=0;z<N;z++)for(let x=0;x<N;x++){const y=g.at(x,z)|0;if(get(x,y,z)!==M.moss||get(x,y+1,z))continue;
+    const n=noise(x/13,z/13),h=hash(x,z);if(n>.55&&h<.07)put(x,y+1,z,h<.035?M.flow:M.flow2);else if(n<.36&&h<.12)put(x,y+1,z,M.leaf2)}
+  mossTops(SEA+20,.46);
+  for(const[u,v,r]of[[-58,40,6],[-66,22,5],[-52,-6,4],[6,-24,6],[54,-46,5],[40,-60,7],[-20,-30,3]]){const y=gy(u,v);blobLeaf(...P3(u,y+1,v),r,r*.75,r)} // shrubs, not moss balls
+  for(const[u,v]of[[28,-12],[22,-9],[-31,-50]]){const[x,,z]=P3(u,0,v),y=topAt(x,z);tree(x,y,z,8,true)}
+}
+
+function mirrorPillars(P){
+  const g=terrain((x,z)=>SEA-1.6+noise(x/19,z/19)*1.1,{water:SEA,top:M.pale2,shore:M.scree,rock:()=>M.granite,green:0});
+  // moss pads and white silt breaking the water
+  for(let z=0;z<N;z++)for(let x=0;x<N;x++){const n=noise(x/15+noise(x/6,z/6),z/15);if(n>.63)put(x,SEA,z,n>.69?M.moss:hash(x,z)<.5?M.moss:M.scree)}
+  // each pillar: wide foot, pinched waist, heavy square head
+  const prof=[[0,1.45],[.1,1],[.28,.56],[.42,.52],[.56,.85],[.72,1.12],[1,1]];
+  const rad=t=>{let i=1;while(i<prof.length-1&&prof[i][0]<t)i++;const[a,ra]=prof[i-1],[b,rb]=prof[i];return mix(ra,rb,ss(0,1,(t-a)/(b-a)))};
+  for(const[u,v,r,h]of[[-22,-8,19,88],[-70,22,14,80],[40,-18,15,94],[-6,-78,5,30],[18,-92,3,16]]){
+    const[cx,,cz]=P3(u,0,v),R=r*P.w,hh=h*P.h;
+    for(let y=SEA-3;y<SEA+hh;y++){const t=(y-SEA+3)/(hh+3),rr=R*rad(t)*(t>.97?.82:1);
+      for(let a=-rr*1.4|0;a<=rr*1.4;a++)for(let b=-rr*1.4|0;b<=rr*1.4;b++){
+        const x=cx+a,z=cz+b,q=Math.pow(Math.abs(a/rr)**3+Math.abs(b/rr)**3,1/3);
+        if(q<1+(noise(x/5+y/23,z/5)-.5)*.34+(noise(x/11,y/6+z/11)-.5)*.3)put(x,y,z,whiteRock(x,y,z))}}
+    for(let i=0;i<14;i++){const an=hash(i,r)*6.283,d=R*(1.3+hash(r,i)*.8),s=1.5+hash(i*3,r)*R*.22;stone(cx+Math.cos(an)*d,SEA,cz+Math.sin(an)*d,s,s*.7,s,whiteRock,.45)}}
+  // the lone leaning needle on the right
+  const[nx,,nz]=P3(66,0,4);for(let k=0;k<=56;k++){const t=k/56,r=(9-t*5)*P.w*(.9+noise(k/5,1)*.3);stone(nx-t*6,SEA+t*56*P.h,nz+t*6,r,3,r*.7,whiteRock,.35)}
+  mossTops(SEA+1,.3);
+}
+const column_=(x,z,y0,y1,m)=>{for(let y=y0;y<=y1;y++)put(x,y,z,typeof m==='function'?m(x,y,z):m)};
+const blobLeaf=(x,y,z,rx,ry,rz)=>stone(x,y,z,rx,ry,rz,(a,b,c)=>b>y+ry*.25?M.leaf:noise(a/4,c/4+b/3)>.55?M.leaf2:M.forest,.34);
+
+// a sea that drops in giant steps
+function steppedSea(P){
+  const tops=[132,100,70,44,20],edge=[46,92,136,178,230];
+  const lip=x=>noise(x/38,2)*14-7;
+  const level=(x,z)=>{let i=0;while(i<4&&z>edge[i]+lip(x))i++;return i};
+  const shore=(x,z)=>166+noise(z/24,5)*22-(z/N)*34;
+  for(let z=0;z<N;z++)for(let x=0;x<N;x++){
+    const i=level(x,z),h=Math.round(tops[i]*P.h);
+    if(x>shore(x,z)){ // the green cliff on the right, stepping with the sea
+      const top=Math.round(h+14+eroded(x/20,z/20,4,1)*7+ss(0,26,x-shore(x,z))*16);
+      column_(x,z,0,top,(a,b,c)=>b>top-2?M.moss:noise(a/4,b/16+c/4)>.55?M.forest:noise(a/3+b/30,c/3)>.5?M.dk1:M.dk2);
+      if(hash(x,z)<.035&&x>shore(x,z)+5)tree(x,top,z,4+(hash(z,x)*4|0),false);continue}
+    let face=0;for(const[a,b]of[[0,3],[0,1],[2,0],[-2,0]])if(level(x+a,z+b)>i)face=1;
+    column_(x,z,0,h-1,(a,b,c)=>{if(!face)return M.mid;const s=hash(a,c*7),n=noise(a/1.7,b/26+c);
+      return s<.13&&b>h-8-hash(c,a)*24?M.foam:n>.66?M.aqua:b<h-18-noise(a/9,c)*10?M.deepw:M.mid});
+    put(x,h,z,face?M.foam:noise(x/17,z/3.4)>.66?M.mid:M.aqua);
+    // spray where the fall above lands
+    if(i>0){const d=z-(edge[i-1]+lip(x));if(d>0&&d<9&&hash(x,z)<.55-d*.055){put(x,h+1,z,M.spray);if(hash(z,x)<.18)put(x,h+2+(hash(x,z+1)*3|0),z,M.spray)}}
+  }
+  // islets hanging on the lips, each with its own thread of water
+  for(const[x,i,s]of[[58,0,2.3],[112,1,1],[48,1,1.3],[140,1,.8],[92,2,1.2],[150,2,1.1],[60,3,1],[118,3,.8]]){
+    const z=Math.round(edge[i]+lip(x)),y=Math.round(tops[i]*P.h),r=9*s;
+    for(let a=-r|0;a<=r;a++)for(let b=-r|0;b<=r;b++){const d=Math.hypot(a/r,b/(r*.75));if(d>1)continue;
+      const down=(1-d*d)*24*s*(.4+noise((x+a)/3,(z+b)/3));
+      for(let Y=y-down|0;Y<=y+2;Y++)put(x+a,Y,z+b,Y>y?M.moss:noise((x+a)/3,Y/9)>.6?M.forest:M.dk2)}
+    for(let k=0;k<(i===0?7:2);k++){const a=x+(hash(k,x)-.5)*r*1.4|0,b=z+(hash(x,k)-.5)*r|0;
+      if(i===0){const hh=6+hash(k,7)*22;for(let Y=0;Y<hh;Y++)stone(a,y+3+Y,b,(1-Y/hh)*3+.6,1.5,(1-Y/hh)*3+.6,whiteRock,.3)}else tree(a,y+2,b,4,false)}
+    const zz=z+(r*.75|0)+1,low=Math.round(tops[i+1]*P.h);for(let Y=low;Y<=y;Y++){put(x,Y,zz,M.foam);if(hash(Y,x)<.5)put(x+1,Y,zz,M.foam)}
+  }
+  // the rock to sit on, and the one who sits
+  tube(bez([[232,100,236],[200,104,226],[178,106,206],[152,118,190]]),q=>mix(17,4,q),(x,y,z)=>noise(x/4,z/4+y/6)>.55?M.dk3:M.dk1,110);
+  for(let x=140;x<230;x++)for(let z=180;z<N;z++){const y=topAt(x,z);if(y>96&&y<130&&(get(x,y,z)===M.dk1||get(x,y,z)===M.dk3)&&noise(x/6,z/6)<.66)put(x,y,z,M.moss)}
+}
+
+// one river dropping into a zigzag crack
+function longFall(P){
+  const top=66*P.h|0,mid=z=>112+Math.sin(z/37)*17+(noise(z/13,4)-.5)*14,half=z=>(17+noise(z/17,8)*9)*P.w*(.55+.45*ss(0,N,z));
+  for(let z=0;z<N;z++)for(let x=0;x<N;x++){
+    const m=mid(z),w=half(z),dl=m-w+(noise(x/5,z/5)-.5)*7-x,dr=x-(m+w+(noise(x/6+9,z/6)-.5)*9);
+    const wall=(a,b,c)=>noise(a/3+c/3,b/28)>.62?M.dk3:noise(a/7,b/4+c/7)>.66?M.forest:M.dk2;
+    if(dl<0&&dr<0){column_(x,z,0,6,M.granite);column_(x,z,7,10,(a,b,c)=>noise(a/6,c/6)>.45?M.foam:M.water);continue}
+    if(dl>=0){const h=top+Math.round(eroded(x/40,z/40,3,1)*3);column_(x,z,0,h-1,wall);put(x,h,z,M.moss);
+      const road=Math.abs(x-(34+Math.sin(z/29)*20+z*.12))<2&&z<150;if(road)put(x,h,z,M.sandB);
+      else if(dl<3||z>130){if(hash(x,z)<(z>130?.06:.035))blobLeaf(x,h+3,z,3+hash(z,x)*3,3,3+hash(z,x)*3)}
+      else if(noise(x/19,z/19)>.62&&hash(x,z)<.07)blobLeaf(x,h+2,z,3,2.5,3);
+      continue}
+    // right bank: a wide shallow river full of green islands
+    const green=noise(x/13,z/8)+(dr<14?.14:0)>.66||z>196-noise(x/20,1)*26;
+    const lipFall=!green&&dr<3;
+    column_(x,z,0,top-1,wall);
+    put(x,top,z,green?M.moss:lipFall?M.foam:M.water);
+    if(green&&hash(x,z)<(z>196-noise(x/20,1)*26?.07:.02))blobLeaf(x,top+3,z,3,2.6,3);
+  }
+  // falling sheets on the right wall
+  for(let z=2;z<N-30;z++){if(noise(z/7,11)<.47)continue;const m=mid(z)+half(z);
+    for(let y=11;y<=top;y++){const out=Math.round(Math.pow((top-y)/top,.5)*5);let x=m-5|0;while(x<m+9&&!get(x,y,z))x++;
+      const fx=x-1-(out>3?1:0);if(!get(fx,y,z))put(fx,y,z,M.foam)}}
+  // spray standing in the crack
+  for(let i=0;i<2200;i++){const z=hash(i,1)*N|0,rise=Math.pow(hash(i,2),2.2),y=11+rise*(top+30)*(z<80?1:.62),x=mid(z)+(hash(i,3)-.5)*half(z)*(.7+rise);
+    if(noise(z/9,y/14)>.46){if(rise<.12)stone(x,y,z,1.5+hash(i,4)*3,1.4,1.5+hash(i,5)*2,M.spray,.5);else put(x|0,y|0,z|0,M.spray)}}
+}
+
+// a deep green valley crossed high up by three stone bridges
+// {z, deck height, depth of the bridge}
+const BRIDGES=[[150,132,8],[92,104,7],[38,82,6]];
+const cliffStone=granite;
+function bridgeCanyon(P){
+  const C=N/2,floor=z=>SEA+ss(N,0,z)*6,way=z=>C+Math.sin(z/21)*9+Math.sin(z/53)*7;
+  const inner=(z,side)=>C+side*(36+(noise(z/23,side+3)-.5)*26+(noise(z/6,side+9)-.5)*7+ss(130,224,z)*34)*P.w;
+  for(let z=0;z<N;z++)for(let x=0;x<N;x++){
+    const side=x<C?-1:1,d=side*(x-inner(z,side));
+    const near=ss(160,200,z),h=Math.round(floor(z)+Math.pow(Math.max(0,d+22)/22,2)*11);
+    if(d<0){column_(x,z,0,h,(a,b,c)=>b>h-2?M.moss:M.granite);
+      if(Math.abs(x-way(z))<3+noise(z/8,1)*1.5)put(x,h,z,hash(x,z)<.18?M.scree:M.sandB);
+      else if(hash(x,z)<.05&&noise(x/11,z/11)>.55)put(x,h+1,z,[M.flow,M.flow2][hash(z,x)*2|0]);
+      continue}
+    if(d>30+noise(x/9,z/9)*22&&!BRIDGES.some(([bz])=>Math.abs(z-bz-4)<22)){const low=h+10+Math.round(noise(x/17,z/17)*22);column_(x,z,0,low,M.granite);put(x,low,z,M.moss);continue}
+    const under=Math.max(0,...BRIDGES.map(([bz,deck])=>(deck+18)*(1-ss(10,26,Math.abs(z-bz-4)))));
+    const tall=Math.round(Math.max(under,(150+noise(x/19,z/27)*38+ss(0,30,d)*16)*(1-.55*ss(140,215,z))-(noise(x/7+4,z/7)>.62?14:0))*P.h);
+    column_(x,z,0,tall,cliffStone);
+    put(x,tall,z,M.moss);if(hash(x,z)<.03)tree(x,tall,z,4,false);
+  }
+  // each bridge is the cliff's own stone drawn out across the gap: it flares, deepens and runs down the walls as it nears them.
+  // only open air between the two faces is filled, so nothing can come out behind a wall
+  const rock=grid.slice(),solid=(x,y,z)=>rock[idx(x,y,z)]!==0;
+  for(const[z0,deck,thick]of BRIDGES){
+    const a=inner(z0,-1),b=inner(z0,1),c=(a+b)/2|0,r=(b-a)/2-2,dy=Math.round(deck*P.h),spring=dy-7-r,foot=floor(z0)|0;
+    for(let z=z0-11;z<z0+thick+11;z++){const out=Math.max(0,z0-z,z-(z0+thick-1));
+      for(let y=foot;y<=dy+3;y++){
+        if(solid(c,y,z))continue;
+        let wl=c,wr=c;while(wl>0&&!solid(wl,y,z))wl--;while(wr<N-1&&!solid(wr,y,z))wr++;
+        for(let x=wl+1;x<wr;x++){
+          const near=1-ss(0,26,Math.min(x-wl-1,wr-1-x)),flare=near*near,u=clamp((x-c)/r,-1,1);
+          if(out>10*flare+.01&&!(out===0))continue;
+          if(y>dy){if(out===0&&(z===z0||z===z0+thick-1)&&x%4===0)put(x,y,z,M.dk3);continue}
+          const curve=spring+Math.sqrt(1-u*u)*r-18*flare;
+          const leg=ss(foot,spring,y),inLeg=y<spring&&Math.min(x-wl-1,wr-1-x)<8*leg*leg&&out<=10*leg*leg;
+          if(y<curve&&!inLeg)continue;
+          const ring=Math.abs(x-c)<r&&y<spring+Math.sqrt(1-u*u)*r+3&&y>=spring+Math.sqrt(1-u*u)*r&&out===0;
+          put(x,y,z,y>dy-2&&out===0?M.pale2:ring&&near<.35?M.scree:cliffStone(x,y,z))}}}
+  }
+  for(let i=0;i<70;i++){const z=hash(i,21)*N|0,side=i%2?1:-1,x=inner(z,side)-side*(2+hash(i,22)*14),r=1.5+Math.pow(hash(i,23),3)*7;
+    if(Math.abs(x-way(z))>r+5)stone(x,floor(z)+4,z,r,r*.7,r*.9,(a,b,c)=>noise(a/3,c/3+b/4)>.55?M.dk3:M.dk1,.5)}
+}
+
+// a sunken hall under open sky: a giant tree on white roots, a small one, arcades cut in the wall
+function hollowTree(P){
+  const C=N/2,R=72,dirt=(x,y,z)=>noise(y/5,x/23+z/23)>.6?M.graniteD:M.granite; // one rock: stone with andesite beds
+  const floor=(x,z)=>SEA+Math.pow(Math.min(1.15,Math.hypot(x-C,z-C)/R),3)*22+eroded(x/30,z/30,4,1)*3;
+  const g=terrain(floor,{water:0,top:M.moss,rock:()=>M.granite,green:9});
+  for(let z=0;z<N;z++)for(let x=0;x<N;x++){const d=Math.hypot(x-C,z-C),a=Math.atan2(z-C,x-C);
+    for(let y=g.at(x,z)|0;y<H-14;y++){
+      // plain walls with a ragged top, open to the sky
+      const rad=R+(noise(a*5+7,y/17)-.5)*17+(noise(a*17,y/6)-.5)*6;
+      const top=SEA+92+noise(a*4+2,d/19)*34;
+      const door=z>C&&Math.pow((x-C)/(69+noise(y/9,3)*7),2)+Math.pow((y-SEA)/(128+noise(x/9,5)*10),2)<1;
+      if(d<rad||d>rad+14||door||y>top)continue;
+      const skin=d<rad+2;
+      put(x,y,z,skin&&noise(x/6+z/6,y/8)>.64?M.forest:dirt(x,y,z))}}
+  // turf on every ledge of the wall
+  for(let z=1;z<N-1;z++)for(let x=1;x<N-1;x++)for(let y=SEA+8;y<H-15;y++){
+    if(get(x,y,z)&&!get(x,y+1,z)&&Math.hypot(x-C,z-C)>R-22&&noise(x/8,z/8+y/8)>.52){put(x,y,z,M.moss);if(hash(x+y,z)<.04)put(x,y+1,z,M.leaf2)}}
+  // three storeys of arches cut into the left wall
+  for(let a=2.55;a<4.0;a+=.105)for(const[y0,hh]of[[SEA+10,13],[SEA+28,11],[SEA+44,9]]){
+    for(let s=-6;s<=6;s++){const an=a+s/R*.8;for(let y=0;y<hh+4;y++){
+      const open=Math.abs(s)<=3&&(y<hh-3||s*s+(y-hh+3)**2<=10);
+      for(let r=R-9;r<R+2;r++){const x=C+Math.cos(an)*r|0,z=C+Math.sin(an)*r|0;
+        put(x,y0+y,z,open&&r<R-2?0:open?M.graniteD:y>=hh+2?M.granite:M.graniteD)}}}}
+  // the great tree on the back right: braided pale trunk, roots spilling over the floor
+  const bark=(x,y,z)=>noise(x/3+z/3,y/11)>.6?M.trunk:M.wood;
+  const T=[C+34,SEA+78,C-38];
+  for(let k=0;k<7;k++){const an=k*.9,ox=Math.cos(an)*9,oz=Math.sin(an)*9;
+    gnarl([[C+52+ox*1.6,SEA+6,C-34+oz*1.6],[C+40-oz*1.5,SEA+30,C-44+ox*1.5],[C+22+ox,SEA+52,C-38+oz],[T[0]+oz*.4,T[1],T[2]+ox*.4]],6+hash(k,61)*2,3+hash(k,62)*2,bark,k*5.3+1)}
+  // a knoll under the tree, then roots that lie on whatever is under them: they wander, fork and sink into the turf
+  const knoll=(x,y,z)=>noise(x/5,y/4+z/5)>.52?M.moss:noise(x/9,z/9+y/6)>.5?M.graniteD:M.granite;
+  stone(C+44,SEA+4,C-36,30,22,26,knoll,.45);
+  const land=new Int16Array(N*N);for(let z=0;z<N;z++)for(let x=0;x<N;x++){let y=SEA+46;while(y>0&&!get(x,y,z))y--;land[x+N*z]=y}
+  const root=(x,z,an,len,r0,id,depth)=>{let y=0;
+    for(let s=0;s<len;s++){const t=s/len;an+=(noise(id*3.7,s/5)-.5)*.75+(noise(id+40,s/2)-.5)*.3;
+      x+=Math.cos(an);z+=Math.sin(an);if(Math.hypot(x-C,z-C)>R-8)return;
+      const r=Math.max(.7,r0*Math.pow(1-t,.7)*(.8+noise(id,s/4)*.5)),g_=land[(x|0)+N*(z|0)]+r*.25-(t>.8?r:0);
+      y=s?mix(y,g_,.45):g_+3;
+      ball(x,y,z,r,bark);
+      if(r>2&&noise(x/6,z/6)>.66)ball(x,y+r*.8,z,r*.55,M.moss);
+      if(depth<2&&s>7&&s%11===(id*5|0)%11&&t<.7)root(x,z,an+(hash(id*13|0,s)<.5?-1:1)*(.6+hash(s,id|0)*.5),len*(1-t)*.75,r*.7,id+s*.31,depth+1)}};
+  for(const[an,len,r0]of[[2.85,66,5.5],[2.35,44,4.5],[1.95,58,5],[1.55,30,4],[1.15,46,4.5],[.45,24,3.5],[3.45,36,3.5],[-1.9,20,3]])
+    root(C+44+Math.cos(an)*6,C-36+Math.sin(an)*6,an,len,r0,an*7+1,0);
+  for(const[dx,dy,dz,r]of[[-26,22,0,19],[0,34,-4,25],[24,26,4,19],[-6,16,18,15],[10,48,-2,17],[-24,42,-6,13],[30,44,-4,12]]){
+    const id=dx*3+dy,e=[T[0]+dx,T[1]+dy,T[2]+dz];
+    gnarl([[T[0],T[1]-8,T[2]],[T[0]+dx*.1,T[1]+dy*.8,T[2]+dz*.1],[T[0]+dx*.7-dz*.3,T[1]+dy*.55,T[2]+dz*.7+dx*.3],e],5,1.4,bark,id);
+    for(let i=0;i<3;i++){const an=i*2.1+hash(i,id+200|0),f=[e[0]+Math.cos(an)*r*.7,e[1]+4+hash(id+200|0,i)*9,e[2]+Math.sin(an)*r*.7];
+      gnarl([[T[0]+dx*.6,T[1]+dy*.65,T[2]+dz*.6],e,[f[0],f[1]-5,f[2]],f],2,.8,bark,id+i*3.3);tufts(f[0],f[1]+2,f[2],r*.55,id+i*17+200,leafTint)}
+    tufts(e[0],e[1]+5,e[2],r*.75,id+300,leafTint)}
+  // the little tree crawling crookedly out of the roots toward the meadow
+  gnarl([[C+18,SEA+12,C-12],[C-12,SEA+18,C+10],[C+6,SEA+36,C-4],[C-16,SEA+42,C+10]],6,2.4,bark,71);
+  for(const[i,dx,dy,dz,r]of[[0,-30,50,14,15],[1,-6,54,4,12],[2,-22,46,-6,11],[3,-42,42,16,9]]){
+    gnarl([[C-10,SEA+36,C+5],[C-16,SEA+44,C+8],[C+dx*.8,SEA+dy-7,C+dz],[C+dx,SEA+dy,C+dz]],2.4,.8,bark,80+i*6);
+    tufts(C+dx,SEA+dy+2,C+dz,r,90+i*7,leafTint)}
+  // dark boulders at the doorway and one rider
+  for(const[x,z,r]of[[C-48,C+52,12],[C-34,C+60,6],[C+45,C+55,9],[C+32,C+65,5]])stone(x,g.at(x,z)+2,z,r,r*.6,r,(a,b,c)=>noise(a/3,c/3+b/4)>.6?M.moss:M.graniteD,.5);
+}
+Object.assign(LANDMARKS,{
+'Stepped sea':{make:steppedSea},'Great fall':{make:longFall},'Bridge valley':{make:bridgeCanyon},'Tree hall':{make:hollowTree},
+'Sky roots':{make:skyRoots},'Hanging crag':{make:hangingCrag},'Mirror pillars':{make:mirrorPillars},'Broken crown':{make:brokenCrown},
+'Fallen colossi':{make:fallenColossi},'Golden sentinel':{make:goldenSentinel}});
+// drafts approved 2026-12-25: torii, standing stones, ring island. Structure only: the world supplies the ground.
+const TH=22,TA=8;
+const torii=()=>{const o=[],box=(a,b,m)=>o.push([a,b,m]);
+  for(const s of[-1,1]){box([s*TA-2,0,-2],[s*TA+2,2,2],M.black);box([s*TA-1,2,-1],[s*TA+1,TH,1],M.vermilion)}
+  box([-TA-3,TH-6,-1],[TA+3,TH-4,1],M.vermilion);box([-1,TH-4,-1],[1,TH,1],M.vermilion);
+  box([-TA-4,TH,-1],[TA+4,TH+2,1],M.vermilion);box([-TA-4,TH+2,-2],[TA+4,TH+3,2],M.beam);
+  for(const s of[-1,1])for(const[lo,hi,v0,v1]of[[TA+2,TA+6,TH+3,TH+4],[TA+5,TA+7,TH+4,TH+5]])box([Math.min(s*lo,s*hi),v0,-2],[Math.max(s*lo,s*hi),v1,2],M.beam);
+  return o};
+// every voxel of the boxes after yaw, fall (top toward +w) and roll about the origin, relative to it
+const turned=(boxes,yaw=0,fall=0,roll=0)=>{const cy=Math.cos(yaw),sy=Math.sin(yaw),cf=Math.cos(fall),sf=Math.sin(fall),cr=Math.cos(roll),sr=Math.sin(roll),out=new Map();
+  const fwd=(x,y,z)=>{let a=x*cr-y*sr,b=x*sr+y*cr,c=z;[b,c]=[b*cf-c*sf,b*sf+c*cf];return[a*cy+c*sy,b,-a*sy+c*cy]};
+  const back=(x,y,z)=>{let a=x*cy-z*sy,b=y,c=x*sy+z*cy;[b,c]=[b*cf+c*sf,-b*sf+c*cf];return[a*cr+b*sr,-a*sr+b*cr,c]};
+  for(const[lo,hi,m]of boxes){const p=[];for(const x of[lo[0],hi[0]])for(const y of[lo[1],hi[1]])for(const z of[lo[2],hi[2]])p.push(fwd(x,y,z));
+    const mn=[0,1,2].map(i=>Math.floor(Math.min(...p.map(q=>q[i])))-1),mx=[0,1,2].map(i=>Math.ceil(Math.max(...p.map(q=>q[i])))+1);
+    for(let x=mn[0];x<=mx[0];x++)for(let y=mn[1];y<=mx[1];y++)for(let z=mn[2];z<=mx[2];z++){const q=back(x+.5,y+.5,z+.5);
+      if(q.every((v,i)=>v>=lo[i]-1e-6&&v<hi[i]-1e-6))out.set(x+','+y+','+z,[x,y,z,m])}}
+  return[...out.values()]};
+const solidTop=(x,z)=>{let y=H-1;while(y>0&&!get(x,y,z))y--;return y};
+// lower a turned body until it meets the ground, then press it sink blocks in
+const settle=(cells,ox,oz,sink)=>{let gap=1e9;for(const[x,y,z]of cells)gap=Math.min(gap,y+100-solidTop(ox+x,oz+z)-1);
+  for(const[x,y,z,m]of cells)put(ox+x,y+100-gap-sink,oz+z,m)};
+const G0=SEA+4;
+// a monolith: one white block, narrowing and rounding to the top, sometimes pierced by an oval
+const monolith=(x0,z0,w,h,th,hole,mat,turn)=>{const mid=(w-1)/2,lean=(rnd()-.5)*.22,sh1=.4+rnd()*.28,sh2=.4+rnd()*.28,sd=rnd()*900,hy=h*(.56+rnd()*.08),rx=Math.max(.8,w*.2),ry=Math.max(1.1,h*.15);
+  const cs=Math.cos(turn),sn=Math.sin(turn),base=G0;
+  for(let v=-3;v<h;v++){const k=Math.max(0,v)/h,c=mid+lean*Math.max(0,v),left=c-(mid+.45)*(1-sh1*k**2.6)+(noise(v/3,sd)-.5)*1.15,right=c+(mid+.45)*(1-sh2*k**2.6)+(noise(v/3,sd+7)-.5)*1.15,half=th/2*(1-.35*k**3);
+    for(let u=-3;u<w+4;u+=.5){const du=u-mid-lean*hy,dv=v-hy;
+      if(hole&&(du/rx)**2+(dv/ry)**2<=1)continue;
+      const framed=hole&&(du/(rx+1.4))**2+(dv/(ry+1.6))**2<=1;
+      if(!framed&&(u<left||u>right||v>h-1-(Math.abs(u-c)/(mid+1))**2*h*.22-noise(u/2,sd)))continue;
+      for(let d=0;d<th;d+=.5){if(Math.abs(d-(th-1)/2)>half)continue;
+        put(Math.round(x0+(u-mid)*cs-(d-th/2)*sn),base+1+v,Math.round(z0+(u-mid)*sn+(d-th/2)*cs),mat)}}}};
+const flatGround=mound=>terrain((x,z)=>G0+(mound?mound(x,z):0),{water:0,top:M.grass,rock:granite,green:9});
+Object.assign(LANDMARKS,{
+'Fallen torii':{text:'Three great gates that have gone over: one flat, one leaning, one broken.',make(P){
+  flatGround();const b=torii(),a=rnd()*6.28;
+  const at=i=>[Math.round(C+Math.cos(a+i*2.1)*46),Math.round(C+Math.sin(a+i*2.1)*46)];
+  let[x,z]=at(0);settle(turned(b,a,-Math.PI/2),x,z,2);
+  [x,z]=at(1);settle(turned(b,a+1.9,0,.31),x,z,6);
+  [x,z]=at(2);for(const[px,py,pz,m]of turned(b.slice(0,2).map(([lo,hi,n])=>[lo,[hi[0],Math.min(hi[1],9),hi[2]],n]),a+.7))put(x+px,G0+1+py,z+pz,m);
+  settle(turned(b.slice(2),a+1,-Math.PI/2),x+Math.round(Math.sin(a+.7)*17),z+Math.round(Math.cos(a+.7)*17),1)}},
+'Torii path':{text:'A gravel way under a row of tall red gates, the ground swallowing one leg more than the other.',make(P){
+  const bend=x=>C+Math.sin(x/54+seed)*13,gates=[];
+  for(let i=0;i<6;i++){const x=42+i*28;const yaw=Math.atan2(1,Math.cos(x/54+seed)*13/54);
+    // how deep each leg sits: one more than the other, never past half of it
+    const deep=Math.floor(rnd()*11),shallow=Math.floor(rnd()*Math.min(4,deep+1)),swap=rnd()<.5;
+    gates.push({x,z:Math.round(bend(x)),yaw,legs:(swap?[deep,shallow]:[shallow,deep])})}
+  const legAt=(g,s)=>[g.x+s*TA*Math.cos(g.yaw),g.z-s*TA*Math.sin(g.yaw)];
+  flatGround((x,z)=>{let h=0;for(const g of gates)[-1,1].forEach((s,i)=>{const[lx,lz]=legAt(g,s);h=Math.max(h,g.legs[i]*ss(9,3,Math.hypot(x-lx,z-lz)+(noise(x/4,z/4)-.5)*3))});return Math.round(h)});
+  for(let x=24;x<N-24;x++){const c=bend(x)+(noise(x/19,3)-.5)*2;for(let z=Math.round(c-3);z<=c+3;z++)if(hash(x,z)>.08)put(x,solidTop(x,z),z,M.path)}
+  for(const g of gates)for(const[px,py,pz,m]of turned(torii(),g.yaw))put(g.x+px,G0+1+py,g.z+pz,m)}},
+'Standing stones':{text:'A field of white monoliths, some pierced clean through.',make(P){
+  flatGround();const placed=[];
+  for(let i=0;i<400&&placed.length<30;i++){const x=30+rnd()*(N-60),z=30+rnd()*(N-60);
+    if(Math.hypot(x-C,z-C)>88||placed.some(([a,b])=>Math.hypot(x-a,z-b)<17+rnd()*6))continue;placed.push([x,z]);
+    const r=rnd(),w=r<.3?3:r<.66?5:r<.88?7:9,h={3:[7,11],5:[9,15],7:[11,17],9:[13,19]}[w],th={3:2,5:2+(rnd()<.5),7:3,9:3+(rnd()<.5)}[w];
+    monolith(Math.round(x),Math.round(z),w,h[0]+Math.floor(rnd()*(h[1]-h[0]+1)),th,rnd()<.5,rnd()<.75?M.white:M.pale2,(rnd()-.5)*.7)}}},
+'Ring island':{text:'A great stone ring standing on an island in the open sea.',make(P){
+  const peaks=[[C-37,C+4,60,30],[C+39,C-2,66,30],[C-8,C+46,34,26],[C+12,C+52,30,24]],isles=[[42,62,15,17],[60,44,7,9],[178,70,11,14],[30,132,9,10],[150,40,6,8]];
+  const fbm=(x,z,s)=>noise(x/s,z/s)*.7+noise(x/s*2.6+7,z/s*2.6)*.3;
+  terrain((x,z)=>{let base=26*Math.exp(-(((x-C)/62)**4+((z-C-8)/46)**4));
+    for(const[cx,cz,top,w]of peaks){const d=Math.hypot(x-cx,z-cz)*(1+(fbm(x,z,13)-.5)*.7);base=Math.max(base,top*Math.max(0,1-d/(w*1.55))**1.35)}
+    if(base>3)base+=34*Math.exp(-(((x-C)/46)**2+((z-C)/24)**2));
+    for(const[cx,cz,top,w]of isles)base=Math.max(base,top*Math.max(0,1-Math.hypot(x-cx,z-cz)/w)**.8);
+    if(Math.min(x,z,N-1-x,N-1-z)<14)base=0;
+    return SEA-9+base+(base>1?4:0)+(Math.abs(noise(x/11,z/11)-.5)*-16+4)*ss(4,24,base)+(fbm(x,z,17)-.5)*4*ss(0,6,base)},
+    {water:SEA,top:M.grass,shore:M.sand,rock:(x,y,z)=>M.granite,green:2.4});
+  const ring=(cx,cy,cz,R,r)=>{const cells=[];
+    for(let x=Math.floor(cx-R-r*1.6);x<=cx+R+r*1.6;x++)for(let y=Math.max(1,Math.floor(cy-R-r*1.6));y<=Math.min(H-2,cy+R+r*1.6);y++)for(let z=Math.floor(cz-r*1.6);z<=cz+r*1.6;z++){
+      const d=Math.hypot(x+.5-cx,y+.5-cy)-R,ang=Math.atan2(y+.5-cy,x+.5-cx),rr=r*(1+.12*Math.sin(ang*7)+.22*Math.max(0,-Math.sin(ang)));
+      if(Math.hypot(d,z+.5-cz)<=rr&&(!get(x,y,z)||get(x,y,z)===M.water)){put(x,y,z,M.granite);cells.push([x,y,z])}}
+    for(const[x,y,z]of cells)if(!get(x,y+1,z)){put(x,y,z,M.moss);if(get(x,y-1,z)===M.granite)put(x,y-1,z,M.moss)}};
+  ring(C+1,SEA+72,C,46,5.6);ring(C-2,SEA+40,C+50,23,3.2);
+  forest([M.grass],{density:.14,size:4,max:SEA+26})}},
+});
+for(const s of Object.values(LANDMARKS))s.text=s.text||'';
+
+const TERRAIN={
+'Rolling highlands':{text:'Big soft hills with rock outcrops and lakes, good for building.',make(P){land((x,z)=>SEA-6+eroded(x/52+seed,z/52,6,P.t*.6)*66*P.h,{scree:true,green:1.6});
+  for(const[x,z]of spots(Math.round(16*P.a),14,24)){const y=floorAt(x|0,z|0,H-20);for(let i=0;i<4;i++)stone(x+(rnd()-.5)*9,y+rnd()*3,z+(rnd()-.5)*9,3+rnd()*5*P.w,2+rnd()*5,3+rnd()*5,granite)}green(.1)}},
+'Braided delta':{text:'A river splitting into many channels before it reaches the sea.',make(P){land((x,z)=>{const[u,v]=warp(x,z,30,44*P.t);const spread=.25+z/N;
+  const ch=Math.min(...[0,1,2,3,4].map(i=>Math.abs(u-C-(i-2)*42*spread*spread-Math.sin(v/19+i*2+seed)*13*spread)));
+  return mix(SEA-3,SEA+4+noise(x/13,z/13)*5+ss(95,20,z)*(22+eroded(x/24,z/24,4,1)*40)*P.h,ss(2,6*P.w,ch))-ss(N-60,N,z)*9},{green:2});green(.18)}},
+'Alpine valley':{text:'A wide U-shaped valley with a river, pastures and snow walls.',make(P){land((x,z)=>{const d=Math.abs(x-C-Math.sin(z/45+seed)*24);
+  return d<4*P.w?SEA-3:SEA+2+ss(22,92*P.w,d)**1.4*(72+ridged(x/34,z/34,6)*80)*P.h+eroded(x/21,z/21,4,P.t)*9},{snow:SEA+92,scree:true,treeline:SEA+55,green:1.4});
+  forest([M.grass],{density:.15,max:SEA+55,size:5})}},
+'Island chain':{text:'Volcanic islands with reefs, strung across an ocean.',make(P){const isl=[];for(let i=0;i<9*P.a;i++)isl.push([20+rnd()*(N-40),20+rnd()*(N-40),13+rnd()*30]);
+  land((x,z)=>{const[u,v]=warp(x,z,16,22*P.t);let h=SEA-15+noise(x/13,z/13)*6;for(const[a,b,r]of isl){const d=Math.hypot(u-a,v-b)/(r*P.w);
+    if(d<1.8)h=Math.max(h,SEA-4+Math.max(0,1-d)**1.3*r*2.1*P.h+(d>1.25&&d<1.5?2:-9*(d>1)))}return h},{rock:(x,y,z)=>noise(x/9,y/6)>.5?M.bas:M.graniteD,green:1.6,snow:0});green(.24)}},
+'Oasis desert':{text:'Tall dunes around green water holes and rock shelves.',make(P){const o=spots(3,50,70);
+  land((x,z)=>{const u=((x+z*.4+Math.sin(z/29+seed)*19+noise(x/36,z/36)*34)/(46/P.a**.5))%1,v=u<.76?u/.76:(1-u)/.24;let h=SEA+4+v**1.6*26*P.h+noise(x/50,z/50)*11;
+    for(const[a,b]of o)h=mix(SEA-4,h,ss(9,34*P.w,Math.hypot(x-a,z-b)));return h},{top:M.sand,rock:()=>M.sandA,green:9});
+  for(const[a,b]of o)for(let i=0;i<60;i++){const an=rnd()*6.28,r=15+rnd()*14,x=a+Math.cos(an)*r|0,z=b+Math.sin(an)*r|0,y=floorAt(x,z,H-20);if(get(x,y,z)!==M.water){put(x,y,z,M.grass);if(rnd()<.6)tree(x,y,z,3+rnd()*3|0,false)}}}},
+'Gully badlands':{text:'Endless sharp clay ridges cut by thousands of gullies.',make(P){land((x,z)=>{const[u,v]=warp(x,z,22,18*P.t);
+  return SEA+2+(ridged(u/(34/P.a**.5)+seed,v/34,6)*58+eroded(x/60,z/60,4,1)*22)*P.h},{rock:strataR,top:null,green:0})}},
+};
+
+const CAVES={
+'Cathedral cavern':{text:'A room 250 blocks wide with a lake, hanging spikes and a sky shaft.',make(P){fillTo(150,rock);
+  room(C,66,C,88*P.w,52*P.h,82*P.w);for(let i=0;i<9;i++)room(C+(rnd()-.5)*150,40+rnd()*46,C+(rnd()-.5)*150,30,20,30);
+  pool(30,M.water);room(C+10,128,C,9,38,9);drips(Math.round(260*P.a),66,M.drip,30*P.t);vein(40,66,M.glow)}},
+'Lush grotto':{text:'Overgrown chambers with moss, glowing vines and pools.',make(P){fillTo(120,rock);
+  for(let i=0;i<Math.round(15*P.a);i++)room(30+rnd()*(N-60),56+(rnd()-.5)*26,30+rnd()*(N-60),26*P.w+rnd()*14,17*P.h+rnd()*8,26*P.w+rnd()*14);
+  pool(40,M.water);each((x,y,z)=>{if(y>2&&y<110&&get(x,y,z)&&get(x,y,z)!==M.water&&!get(x,y+1,z))put(x,y,z,noise(x/9,z/9)>.3?M.moss:M.grass)});
+  for(let i=0;i<900;i++){const x=rnd()*N|0,z=rnd()*N|0;if(get(x,56,z))continue;const c=ceilAt(x,z,56),f=floorAt(x,z,56);
+    if(rnd()<.5){const L=2+rnd()*9|0;for(let k=1;k<L;k++)put(x,c-k,z,k===L-1&&rnd()<.5?M.glow:M.leaf2)}else if(get(x,f,z)!==M.water)tree(x,f,z,2+rnd()*3|0,false)}}},
+'Crystal geode':{text:'A hollow sphere lined with giant purple and blue crystals.',make(P){fillTo(150,rock);const R=64*P.w,y0=76;
+  room(C,y0,C,R+6,R+6,R+6,.06);each((x,y,z)=>{const d=Math.hypot(x-C,y-y0,z-C);if(d>R&&d<R+9&&y<=150&&!get(x,y,z))put(x,y,z,d<R+4?M.crys:M.trav)});
+  for(let i=0;i<Math.round(150*P.a);i++){const a=rnd()*6.28,v=rnd()*2-1,s=Math.sqrt(1-v*v),d=[s*Math.cos(a),v,s*Math.sin(a)],L=(8+rnd()*rnd()*40)*P.h,m=rnd()<.6?M.crys:M.crys2;
+    tube(t=>[C+d[0]*(R+3-L*t),y0+d[1]*(R+3-L*t),C+d[2]*(R+3-L*t)],t=>(1+L*.09)*Math.min(1,(1-t)*2.6),m,L)}}},
+'Underground river':{text:'A winding gorge far below ground with waterfalls and natural bridges.',make(P){fillTo(150,rock);
+  for(let x=-10;x<N+10;x+=5){const z=C+Math.sin(x/34+seed)*44*P.t,y=48+(x<C?20:0);room(x,y+18,z,20*P.w,34*P.h+noise(x/15,2)*18,20*P.w,.3);room(x,y-8,z,9,9,9)}
+  for(let x=0;x<N;x++){const z=C+Math.sin(x/34+seed)*44*P.t|0,lv=x<C?52:32;for(let o=-16;o<=16;o++)for(let y=24;y<=lv;y++)if(!get(x,y,z+o))put(x,y,z+o,M.water)}
+  for(const x of[46,150,190]){const z=C+Math.sin(x/34+seed)*44*P.t;finger([[x,88,z-30],[x,93,z],[x,88,z+30]],6,6,rock)}
+  drips(Math.round(200*P.a),84,M.drip,20);vein(30,70,M.glow)}},
+'Lava chamber':{text:'A molten lake crossed by stone bridges between black pillars.',make(P){fillTo(140,()=>M.black);
+  room(C,62,C,98*P.w,46*P.h,98*P.w,.18);pool(30,M.lava);
+  const pts=spots(Math.round(10*P.a),36,40);for(const[x,z]of pts)finger([[x,20,z],[x,60,z],[x,112,z]],9*P.w,7,()=>M.bas);
+}},
+'Glow mushroom hollow':{text:'A wide low cave filled with giant shining mushrooms.',make(P){fillTo(120,rock);
+  room(C,52,C,100,30*P.h,100,.2);for(let i=0;i<6;i++)room(C+(rnd()-.5)*150,48+rnd()*18,C+(rnd()-.5)*150,34,24,34);pool(30,M.water);
+  for(const[x,z]of spots(Math.round(30*P.a),22,22)){const f=floorAt(x|0,z|0,56);if(f<3)continue;fungus(x,f,z,(10+rnd()*30)*P.h,(6+rnd()*11)*P.w,rnd()<.5?M.crys2:M.r5,M.stem)}vein(90,52,M.glow)}},
+'Tangled tunnels':{text:'Long twisting tunnels at many depths that cross each other.',make(P){fillTo(130,rock);
+  for(let i=0;i<Math.round(16*P.a);i++){let x=rnd()*N,y=20+rnd()*90,z=rnd()*N,a=rnd()*6.28,b=0;for(let s=0;s<80;s++){a+=(noise(s/7,i*9)-.5)*.8*P.t;b=(noise(s/11,i*5)-.5)*.9;x+=Math.cos(a)*3.5;z+=Math.sin(a)*3.5;y=clamp(y+b*3,8,118);ball(x,y,z,(4+noise(s/5,i)*7)*P.w,0)}}
+  pool(18,M.lava);vein(70,62,M.glow)}},
+'Stalagmite forest':{text:'Columns from floor to ceiling, like a stone forest underground.',make(P){fillTo(140,strataL);
+  room(C,64,C,104,42*P.h,104,.16);for(let i=0;i<5;i++)room(C+(rnd()-.5)*130,64+rnd()*20,C+(rnd()-.5)*130,40,30,40);pool(34,M.water);
+  for(const[x,z]of spots(Math.round(44*P.a),16,18)){const r=(2.5+rnd()*5)*P.w;tube(t=>[x+Math.sin(t*5+x)*2*P.t,24+t*96,z],t=>r*(.55+Math.abs(t-.5)*1.5),M.drip,96)}
+  drips(Math.round(220*P.a),64,M.drip,18);vein(30,64,M.glow)}},
+};
+
+// Nether: netherrack floor and ceiling, lava seas
+const hell=(P,floor=34,ceil=150)=>{fillTo(ceil+10,netherR);each((x,y,z)=>{const lo=floor+eroded(x/34+seed,z/34,5,P.t)*34-12,hi=ceil-eroded(x/28,z/28+seed,5,P.t)*46;if(y>lo&&y<hi)put(x,y,z,0)});pool(SEA,M.lava)};
+const NETHER={
+'Lava ocean pillars':{text:'Basalt towers joining a lava sea to the ceiling.',make(P){hell(P,14);
+  for(const[x,z]of spots(Math.round(20*P.a),16,30)){const r=(5+rnd()*8)*P.w;tube(t=>[x+Math.sin(t*4+z)*5*P.t,8+t*150,z],t=>r*(.5+Math.abs(t-.5)*2),M.bas,150)}vein(60,90,M.gs,2.4)}},
+'Crimson canopy':{text:'Fungus trees 100 blocks tall over red ground.',make(P){hell(P,40,158);
+  each((x,y,z)=>{if(y>SEA&&y<90&&get(x,y,z)&&!get(x,y+1,z))put(x,y,z,M.nyl)});
+  for(const[x,z]of spots(Math.round(30*P.a),14,22)){const f=floorAt(x|0,z|0,80);if(f>SEA)fungus(x,f,z,(18+rnd()*45)*P.h,(8+rnd()*13)*P.w,M.wart,M.neth2)}vein(40,100,M.gs,2)}},
+'Warped hanging forest':{text:'Teal fungi growing both up from the floor and down from the roof.',make(P){hell(P,36,146);
+  each((x,y,z)=>{if(y>SEA&&get(x,y,z)&&y<100&&!get(x,y+1,z))put(x,y,z,M.wnyl)});
+  for(const[x,z]of spots(Math.round(24*P.a),16,24)){const f=floorAt(x|0,z|0,80);if(f>SEA)fungus(x,f,z,(14+rnd()*30)*P.h,(7+rnd()*9)*P.w,M.wwart,M.stem);
+    const X=(x+13)%N|0,c=ceilAt(X,z|0,90),L=14+rnd()*34;tube(t=>[X,c-L*t,z],()=>1.6,M.wwart,L);stone(X,c-L,z,7*P.w,5,7*P.w,M.wwart,.3);ball(X,c-L-5,z,2,M.shroom)}}},
+'Ribbed soul valley':{text:'A grey soul-sand valley crossed by colossal fossil ribs.',make(P){hell(P,38,156);
+  each((x,y,z)=>{if(y<80&&y>SEA-4&&get(x,y,z)&&get(x,y,z)!==M.lava)put(x,y,z,M.soul)});
+  for(let i=0;i<8;i++){const x=20+i*26,R=(62-Math.abs(i-3.5)*7)*P.h;for(const s of[-1,1])tube(t=>[x+Math.sin(t*3)*7*P.t,30+Math.sin(t*2.4)*R,C+s*(56*P.w-t*46)],t=>6*(1-t)+1.4,M.bone,R*2)}
+  drips(90,100,M.soul,26)}},
+'Glowstone cathedral':{text:'A huge vault lit by chandeliers of glowstone.',make(P){fillTo(170,netherR);room(C,70,C,100*P.w,64*P.h,100*P.w,.16);pool(SEA+6,M.lava);
+  for(const[x,z]of spots(Math.round(13*P.a),34,40)){if(get(x|0,90,z|0))continue;const c=ceilAt(x|0,z|0,90),L=14+rnd()*40;tube(t=>[x,c-L*t,z],()=>2,M.neth2,L);
+    for(let i=0;i<7;i++)stone(x+(rnd()-.5)*13,c-L+(rnd()-.5)*11,z+(rnd()-.5)*13,4*P.w,3,4*P.w,M.gs,.5)}drips(150,70,M.neth,26)}},
+'Lavafall rift':{text:'A deep split with lava pouring down both walls.',make(P){fillTo(150,netherR);
+  for(let z=-8;z<N+8;z+=5){const x=C+Math.sin(z/38+seed)*30*P.t;room(x,86,z,(34+noise(z/17,1)*22)*P.w,80*P.h,14,.28)}pool(SEA,M.lava);
+  for(let i=0;i<Math.round(34*P.a);i++){const z=rnd()*N|0,c=Math.round(C+Math.sin(z/38+seed)*30*P.t),s=rnd()<.5?-1:1,y=45+rnd()*75|0;let x=c;while(x>2&&x<N-2&&!get(x,y,z))x+=s;
+    for(let k=y;k>SEA;k--){if(!get(x-s,k,z)){put(x-s,k,z,M.lava);put(x-s,k,z+1,M.lava)}else x-=s}}
+  vein(50,100,M.gs,2)}},
+};
+
+// End: islands over the void
+function island(x,y,z,r,depth,P,top=M.es){for(let a=-r*1.3|0;a<=r*1.3;a++)for(let b=-r*1.3|0;b<=r*1.3;b++){const d=Math.hypot(a,b)/(r*(.75+noise((x+a)/17,(z+b)/17)*.55));if(d>=1)continue;
+  const hi=y+Math.round(eroded((x+a)/21,(z+b)/21,4,P.t)*11),lo=y-depth*(1-d*d)*(.5+ridged((x+a)/11,(z+b)/11,3))*.9;for(let k=Math.floor(lo);k<=hi;k++)put(x+a|0,k,z+b|0,k===hi?top:endR(x+a,k,z+b))}}
+const chorusAt=(x,y,z,h)=>{let px=x,pz=z;for(let i=0;i<h;i++){put(px,y+i,pz,M.chorus);if(i>3&&rnd()<.22){const d=rnd()<.5?-1:1,ax=rnd()<.5;const bx=px+(ax?d*2:0),bz=pz+(ax?0:d*2);put((px+bx)/2,y+i,(pz+bz)/2,M.chorus);for(let k=0;k<4;k++)put(bx,y+i+k,bz,M.chorus);put(bx,y+i+4,bz,M.chflow)}}put(px,y+h,pz,M.chflow)};
+const chorusOn=(n,from)=>{for(let i=0;i<n;i++){const x=rnd()*N|0,z=rnd()*N|0,y=floorAt(x,z,from);if(get(x,y,z)===M.es)chorusAt(x,y+1,z,5+rnd()*14|0)}};
+const END={
+'Shattered ring':{text:'One broken ring of islands around an empty middle.',make(P){
+  for(let i=0;i<22;i++){const a=i/22*6.283+rnd()*.15;if(rnd()<.14)continue;island(C+Math.cos(a)*78|0,70+Math.sin(a*2+seed)*30*P.h|0,C+Math.sin(a)*78|0,(10+rnd()*14)*P.w,22+rnd()*30,P)}
+  island(C,66,C,16*P.w,70*P.h,P);chorusOn(Math.round(110*P.a),130)}},
+'Hanging root isles':{text:'Islands at many heights, tied together by hanging roots.',make(P){
+  const s=spots(Math.round(14*P.a),30,42);let prev=null;for(const[x,z]of s){const y=40+rnd()*110*P.h|0,r=(11+rnd()*19)*P.w;island(x|0,y,z|0,r,r*1.6,P);
+    for(let i=0;i<7;i++){const a=rnd()*6.28,d=rnd()*r*.7,L=14+rnd()*40;tube(t=>[x+Math.cos(a)*d+Math.sin(t*5+i)*3*P.t,y-6-L*t,z+Math.sin(a)*d],t=>1.8*(1-t)+.6,M.chorus,L)}
+    if(prev){const[X,Y,Z]=prev;tube(t=>[mix(x,X,t),mix(y,Y,t)-Math.sin(t*3.14)*16,mix(z,Z,t)],()=>2.4,M.purpur,Math.hypot(X-x,Y-y,Z-z))}prev=[x,y,z]}chorusOn(90,170)}},
+'Chorus jungle':{text:'A broad island overgrown with tall chorus trees.',make(P){island(C,62,C,96*P.w,36,P);for(const[x,z]of spots(8,30,40))island(x|0,62+rnd()*20*P.h|0,z|0,18,14,P);chorusOn(Math.round(420*P.a),130)}},
+'Void arches':{text:'Giant end-stone arches leaping from island to island.',make(P){
+  const s=spots(Math.round(8*P.a),34,62);for(const[x,z]of s)island(x|0,54,z|0,24*P.w,34,P);
+  for(let i=1;i<s.length;i++){const[x,z]=s[i-1],[X,Z]=s[i],h=(40+rnd()*65)*P.h;tube(t=>[mix(x,X,t),52+Math.sin(t*3.1416)*h,mix(z,Z,t)],t=>(4+Math.abs(t-.5)*11)*P.w,endR,200)}chorusOn(80,100)}},
+'Dead leviathan':{text:'The bones of something enormous drifting above broken islands.',make(P){
+  for(const[x,z]of spots(9,30,48))island(x|0,30+rnd()*16|0,z|0,(12+rnd()*16)*P.w,24,P);
+  const path=t=>[24+t*176,110+Math.sin(t*6+seed)*20*P.t,C+Math.sin(t*4)*30*P.t];tube(path,t=>7*(1-t)+2,M.bone,220);
+  for(let i=1;i<14;i++){const[x,y,z]=path(i/15),R=(40-Math.abs(i-5)*3)*P.h;for(const s of[-1,1])tube(t=>[x+t*9,y-Math.sin(t*1.9)*R,z+s*Math.sin(t*2.7)*R*.75*P.w],t=>3.4*(1-t)+1,M.bone,R*2)}
+  const[x,y,z]=path(0);stone(x-8,y,z,20,14,16,M.bone,.15);for(const s of[-1,1])ball(x-18,y+4,z+s*11,4,M.crys)}},
+'Spiral shell isle':{text:'An island that coils upward into the void.',make(P){island(C,40,C,44*P.w,34,P);
+  for(let i=0;i<520;i++){const t=i/520,a=t*6.283*2.6*P.t,r=64*(1-t*.72),y=44+t*118*P.h,s=(15*(1-t)+4)*P.w;stone(C+Math.cos(a)*r,y,C+Math.sin(a)*r,s,s*.42,s,endR,.1,.8)}chorusOn(90,190)}},
+};
+// ---- second wave: main End island variants, more Nether, End and Overworld ----
+// every main island keeps the exit fountain in the middle and a crystal on each pillar for the dragon fight
+function fountain(y){for(let a=-7;a<=7;a++)for(let b=-7;b<=7;b++){const d=Math.hypot(a,b);if(d<=7){put(C+a,y,C+b,M.black);if(d>5.5)put(C+a,y+1,C+b,M.black);else if(d>1)put(C+a,y+1,C+b,M.obs)}}
+  for(let i=1;i<9;i++)put(C,y+i,C,M.black);for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]])put(C+a,y+6,C+b,M.gs)}
+const crystal=(x,y,z)=>{ball(x,y+3,z,2.6,M.crys);put(x,y,z,M.gs)};
+function mainIsland(P,y=58,r=84){island(C,y,C,r*P.w,56,P);for(let i=0;i<7;i++){const a=i*.9+seed;island(C+Math.cos(a)*(r+16)|0,y-8+(rnd()*18|0),C+Math.sin(a)*(r+16)|0,7+rnd()*9,18,P)}}
+const around=(n,R,fn)=>{for(let i=0;i<n;i++){const a=i/n*6.283+.2;fn(C+Math.cos(a)*R,C+Math.sin(a)*R,a,i)}};
+
+Object.assign(END,{
+'Main island: sunken arena':{text:'A crater arena with stepped walls and pillars standing on the rim.',make(P){mainIsland(P,74,90);
+  for(let a=-72;a<=72;a++)for(let b=-72;b<=72;b++){const d=Math.hypot(a,b)+(noise(a/9,b/9)-.5)*8;if(d>66*P.w)continue;const depth=Math.ceil(ss(66*P.w,22,d)*30*P.h/6)*6;
+    const top=floorAt(C+a,C+b,120);for(let y=top;y>top-depth;y--)put(C+a,y,C+b,0)}
+  around(10,72*P.w,(x,z,a,i)=>{const y=floorAt(x|0,z|0,120),h=(28+(i*7%10)*6)*P.h;
+    tube(t=>[x-Math.cos(a)*9*P.t*t,y-6+h*t,z-Math.sin(a)*9*P.t*t],t=>7*(1-t*.55),M.obs,h);
+    [.8,.3,.6,.4,.5].forEach((top,k)=>{const start=k*1.2566+i,turn=(k%2?-1:1)*(1.4+hash(i,k)*2.2);
+      tube(t=>{const u=t*top,g=start+turn*u+(noise(t*9,i*7+k)-.5)*.9,R=7*(1-u*.55)+.4;return[x-Math.cos(a)*9*P.t*u+Math.cos(g)*R,y-6+h*u,z-Math.sin(a)*9*P.t*u+Math.sin(g)*R]},t=>t>.9?.7:1.1,M.trav,h*top*2);
+      // short side tendrils reaching around the pillar
+      for(let q=.25;q<top;q+=.22)tube(t=>{const g=start+turn*q+t*1.5*(k%2?1:-1),R=7*(1-q*.55)+.4;return[x-Math.cos(a)*9*P.t*q+Math.cos(g)*R,y-6+h*q+t*3,z-Math.sin(a)*9*P.t*q+Math.sin(g)*R]},()=>.7,M.trav,16)});crystal(x-Math.cos(a)*9*P.t|0,y-4+h|0,z-Math.sin(a)*9*P.t|0)});
+  around(5,40*P.w,(x,z,a)=>finger([[x,floorAt(x|0,z|0,120),z],[x+Math.cos(a)*7,floorAt(x|0,z|0,120)+22*P.h,z+Math.sin(a)*7]],4,1,endR));
+  fountain(floorAt(C,C,110));chorusOn(70,120)}},
+'Monolith garden':{text:'Huge tilted slabs standing on a pale plain.',make(P){island(C,54,C,98*P.w,40,P);
+  for(const[x,z]of spots(Math.round(30*P.a),24,27)){const h=(18+rnd()*rnd()*96)*P.h,w=3+rnd()*7*P.w,a=rnd()*3.14,lx=(rnd()-.5)*h*.5*P.t,lz=(rnd()-.5)*h*.5*P.t,y=floorAt(x|0,z|0,100);if(y<20)continue;
+    for(let k=-4;k<h;k++)for(let u=-w;u<=w;u+=.7)for(let v=-2;v<=2;v+=.7)put(x+Math.cos(a)*u-Math.sin(a)*v+lx*k/h|0,y+k,z+Math.sin(a)*u+Math.cos(a)*v+lz*k/h|0,k%23<2?M.purpur:M.obs)}chorusOn(60,130)}},
+'Broken plates':{text:'The island cracked into slabs that drifted apart and tipped.',make(P){
+  for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++){if(hash(i+9,j+seed)<.2)continue;const cx=C+i*40+(rnd()-.5)*12,cz=C+j*40+(rnd()-.5)*12,y=70+rnd()*50*P.h,tx=(rnd()-.5)*.8*P.t,tz=(rnd()-.5)*.8*P.t,r=17+rnd()*6;
+    for(let a=-r|0;a<=r;a++)for(let b=-r|0;b<=r;b++){if(Math.hypot(a,b)>r+(noise((cx+a)/7,(cz+b)/7)-.5)*14)continue;const top=y+a*tx+b*tz;
+      for(let k=0;k<12*(1-Math.hypot(a,b)/(r*1.6))+ridged((cx+a)/8,(cz+b)/8,3)*9;k++)put(cx+a|0,top-k|0,cz+b|0,k?endR(a,k,b):M.es)}}chorusOn(90,200)}},
+'End canyon':{text:'A wide island split by a winding gorge lined with glowing crystal.',make(P){island(C,88,C,100*P.w,76,P);
+  const c=z=>C+Math.sin(z/27+seed)*28*P.t;for(let z=0;z<N;z++)for(let x=c(z)-26|0;x<c(z)+26;x++)for(let y=30;y<H-60;y++){if(Math.abs(x-c(z))<(5+17*ss(34,100,y))*P.a**.5+(noise(z/6,y/6)-.5)*9)put(x,y,z,0)}
+  for(let i=0;i<150;i++){const z=rnd()*N,y=36+rnd()*48,s=rnd()<.5?-1:1;let x=c(z)|0;while(x>2&&x<N-2&&!get(x,y|0,z|0))x+=s;
+    const L=5+rnd()*14;tube(t=>[x-s*L*t,y+L*.5*t,z],t=>2.6*(1-t)+.5,i%2?M.crys:M.crys2,L)}
+  for(let i=0;i<3;i++){const z=45+i*66;finger([[c(z)-30,86,z],[c(z),96,z],[c(z)+30,86,z]],5,5,endR)}chorusOn(80,140)}},
+'Ruined end city':{text:'Purpur towers and bridges half fallen on a chain of islands.',make(P){
+  const s=spots(Math.round(9*P.a),34,54);let prev=null;for(const[x,z]of s){const y=48+rnd()*46|0;island(x|0,y,z|0,21*P.w,30,P);const h=(26+rnd()*70)*P.h|0,R=5+rnd()*4;
+    for(let k=0;k<h;k++)for(let g=0;g<6.283;g+=.09){if(k>h*.65&&noise(g*3,k/5+x)>.52)continue;put(x+Math.cos(g)*R|0,y+k,z+Math.sin(g)*R|0,k%11<2?M.trav:M.purpur)}
+    for(let k=12;k<h;k+=22)stone(x,y+k,z,R+3,1.2,R+3,M.purpur,.2);put(x|0,y+h*.6|0,z|0,M.gs);ball(x,y+h*.55,z,2,M.gs);
+    if(prev){const[X,Y,Z]=prev;tube(t=>[mix(x,X,t),mix(y+9,Y+9,t),mix(z,Z,t)],t=>noise(t*14,x)>.63?0:2.6,M.purpur,Math.hypot(X-x,Z-z)*1.3)}prev=[x,y,z]}chorusOn(100,150)}},
+'Needle forest':{text:'Thousands of end-stone needles rising out of the void.',make(P){
+  for(const[x,z]of spots(Math.round(150*P.a),10,13)){const d=Math.hypot(x-C,z-C)/115,base=40+rnd()*16,h=(14+(1-d)*rnd()*120)*P.h,r=2+h*.045*P.w;
+    tube(t=>[x,base-h*.35*t,z],t=>r*(1-t),endR,h*.4);tube(t=>[x+Math.sin(t*3+x)*3*P.t,base+h*t,z],t=>r*(1-t)**.8,(X,Y,Z)=>Y>base+h*.8?M.purpur:endR(X,Y,Z),h)}}},
+'Star core':{text:'A glowing core inside a cracked shell of floating rock.',make(P){const y=100;ball(C,y,C,24*P.w,M.crys);ball(C,y,C,14*P.w,M.gs);
+  for(let i=0;i<190;i++){const v=1-2*(i+.5)/190,s=Math.sqrt(1-v*v),a=i*2.39996,R=(62+noise(i/3,seed)*20*P.t)*P.h;if(hash(i,seed)<.16)continue;
+    stone(C+s*Math.cos(a)*R,y+v*R,C+s*Math.sin(a)*R,10*P.w,7,10*P.w,endR,.3)}
+  for(let i=0;i<14;i++){const a=rnd()*6.28,v=rnd()*1.6-.8;tube(t=>[C+Math.cos(a)*t*58,y+v*t*58,C+Math.sin(a)*t*58],t=>2.4*(1-t)+.7,M.purpur,70)}}},
+});
+
+Object.assign(NETHER,{
+'Hanging mountains':{text:'Whole mountain ranges growing down from the roof over lava.',make(P){hell(P,20,168);
+  each((x,y,z)=>{if(y>60&&y<170&&y>166-(ridged(x/34+seed,z/34,5)*100+eroded(x/14,z/14,3,1)*16)*P.h)put(x,y,z,netherR(x,y,z))});vein(80,70,M.gs,2.4);drips(80,66,M.neth2,24)}},
+'Magma caldera':{text:'A volcano rising from the lava sea with a molten crater and flows.',make(P){hell(P,10,172);
+  for(let z=0;z<N;z++)for(let x=0;x<N;x++){const[d,a]=radial(x,z);const k=Math.max(0,1-d/(92*P.w));if(k<=0)continue;let h=SEA-4+k**1.4*92*P.h+ridged(a*8,d/30,3)*14*k;if(d<24)h-=(24-d)*2;
+    for(let y=8;y<h;y++)put(x,y,z,noise(x/8,y/5+z/11)>.55?M.black:M.bas);if(d<15)put(x,h|0,z,M.lava);else if(noise(a*9,d/26)>.66)put(x,(h|0)-1,z,M.lava)}vein(50,110,M.gs,2)}},
+'Basalt organ walls':{text:'Stepped hexagon columns lining channels of lava.',make(P){hell(P,8,170);const s=5*P.w;
+  for(let z=0;z<N;z++)for(let x=0;x<N;x++){const q=(x*.577-z/3)/s,r=z*.667/s;let a=Math.round(q),b=Math.round(r),c=Math.round(-q-r);const da=Math.abs(a-q),db=Math.abs(b-r),dc=Math.abs(c+q+r);if(da>db&&da>dc)a=-b-c;else if(db>dc)b=-a-c;
+    const hx=(a+b/2)*1.732*s,hz=b*1.5*s,ch=Math.abs(((noise(hx/55+seed,hz/55)*4)%1)-.5)*2,h=SEA-6+ss(.12,.8,ch)*78*P.h+hash(a*7,b*13)*9;
+    for(let y=4;y<h;y++)put(x,y,z,y>h-2?M.black:(hash(a,b)<.5?M.bas:M.bas2))}vein(60,120,M.gs,2.2)}},
+'Buried colossus':{text:'A giant skull and hand half sunk in soul sand dunes.',make(P){hell(P,30,170);
+  each((x,y,z)=>{const d=SEA+6+((x+z*.5+noise(x/30,z/30)*30)/38%1)**2*14+noise(x/40,z/40)*10;if(y<d&&y>SEA-6)put(x,y,z,M.soul)});
+  stone(C-32,62,C,36*P.w,40*P.h,34,M.bone,.13);stone(C-32,32,C+14,24,16,24,M.bone,.13);for(const s of[-1,1])stone(C-32+s*14,66,C+32,9,11,16,0,.2);stone(C-32,50,C+34,4,7,14,0,.2);
+  for(let i=-4;i<=4;i++)stone(C-32+i*5,34,C+36,1.5,8,6,0,.1);
+  for(let i=0;i<5;i++){const x=C+28+i*11,z=C-32+i*15;finger([[x-10,28,z],[x,62*P.h,z],[x+9,(74+(i%3)*12)*P.h,z+9*P.t],[x+16,(58+(i%3)*12)*P.h,z+17*P.t]],5.5,2,M.bone)}
+  drips(110,110,M.neth2,22);vein(30,110,M.gs,2)}},
+'Quartz vault':{text:'A cavern bristling with giant white quartz beams.',make(P){fillTo(170,netherR);room(C,74,C,102*P.w,60*P.h,102*P.w,.2);pool(SEA+2,M.lava);
+  for(let i=0;i<Math.round(46*P.a);i++){const x=20+rnd()*(N-40)|0,z=20+rnd()*(N-40)|0;if(get(x,74,z))continue;const up=rnd()<.5,y=up?floorAt(x,z,74):ceilAt(x,z,74),L=(16+rnd()*62)*P.h,a=rnd()*6.28,l=(.3+rnd()*.7)*P.t;
+    tube(t=>[x+Math.cos(a)*L*l*t,y+(up?1:-1)*(L*t-4),z+Math.sin(a)*L*l*t],t=>(2+L*.07)*Math.min(1,(1-t)*3),(X,Y,Z)=>noise(X/3,Y/7+Z/3)>.64?M.bone:M.trav,L*1.5)}vein(50,74,M.gs,2.4)}},
+'Lava staircase falls':{text:'Terraced cliffs with lava spilling from step to step.',make(P){hell(P,10,174);
+  const lv=(x,z)=>{const[u,v]=warp(x,z,22,30*P.t);return Math.floor(ss(20,N-30,v)*9)*10*P.h+SEA-4};
+  for(let z=0;z<N;z++)for(let x=0;x<N;x++){const h=lv(x,z)|0;for(let y=4;y<=h;y++)put(x,y,z,noise(x/7,y/4+z/9)>.56?M.black:M.neth2);
+    const low=Math.min(lv(x-2,z),lv(x+2,z),lv(x,z-2),lv(x,z+2))|0;if(low>=h){if(noise(x/13,z/13)>.42){put(x,h,z,M.lava)}}else if(noise(x/6,z/19)>.6)for(let y=low;y<=h;y++)put(x,y,z,M.lava)}vein(60,130,M.gs,2.2)}},
+'Shelf fungus cliffs':{text:'Canyon walls with huge glowing shelf mushrooms you can climb.',make(P){fillTo(170,netherR);
+  for(let z=-8;z<N+8;z+=5){const x=C+Math.sin(z/44+seed)*28*P.t;room(x,92,z,(46+noise(z/17,1)*20)*P.w,84*P.h,16,.25)}pool(SEA,M.lava);
+  for(let i=0;i<Math.round(75*P.a);i++){const z=8+rnd()*(N-16)|0,y=42+rnd()*84|0,s=rnd()<.5?-1:1;let x=Math.round(C+Math.sin(z/44+seed)*28*P.t);while(x>2&&x<N-2&&!get(x,y,z))x+=s;
+    const r=(6+rnd()*15)*P.w,m=rnd()<.5?M.wart:M.wwart;stone(x,y,z,r,2.6,r*.85,(X,Y,Z)=>Y<y&&hash(X,Z)<.07?M.shroom:m,.2)}}},
+'Lava sea islands':{text:'Rock islands with fungus groves, joined by natural causeways.',make(P){hell(P,6,172);
+  const s=spots(Math.round(10*P.a),30,48);let prev=null;for(const[x,z]of s){const r=(14+rnd()*16)*P.w,h=SEA+6+rnd()*34*P.h;
+    stone(x,h-18,z,r,24,r,(X,Y,Z)=>Y>h-1?M.nyl:netherR(X,Y,Z),.3);tube(t=>[x,SEA-20+(h-SEA)*t,z],t=>r*.5,netherR,h-SEA+20);
+    for(let k=0;k<3;k++){const X=x+(rnd()-.5)*r,Z=z+(rnd()-.5)*r;fungus(X|0,floorAt(X|0,Z|0,100),Z|0,12+rnd()*24,6+rnd()*6,M.wart,M.neth2)}
+    if(prev){const[X,Y,Z]=prev;tube(t=>[mix(x,X,t),mix(h-4,Y-4,t)-Math.sin(t*3.14)*9,mix(z,Z,t)],t=>4+Math.abs(t-.5)*6,netherR,Math.hypot(X-x,Z-z)*1.4)}prev=[x,h,z]}
+  drips(90,120,M.neth,30);vein(50,120,M.gs,2.2)}},
+});
+
+Object.assign(MORE,{
+'121 Sugarloaf domes':{text:'Smooth granite domes rising straight from a bay, like Rio.',make(P){land((x,z)=>SEA-10+noise(x/19,z/19)*8+ss(200,30,z)*14+eroded(x/44,z/44,4,1)*10,{green:2});
+  for(const[x,z]of spots(Math.round(8*P.a),30,44)){const r=(13+rnd()*17)*P.w,h=(40+rnd()*90)*P.h;stone(x,SEA-8,z,r,h,r*(.7+rnd()*.3),(X,Y,Z)=>noise(X/3+Z/3,Y/34)>.64?M.graniteD:M.granite,.07)}green(.2)}},
+'122 Shiprock walls':{text:'A volcanic plug with thin stone walls running out across the plain.',make(P){plain(7,{top:M.dry,rock:strataR});
+  stone(C,SEA,C,30*P.w,128*P.h,26*P.w,(x,y,z)=>noise(x/4,y/20+z/4)>.55?M.deep:M.black,.34*P.t);
+  for(let i=0;i<3;i++){const a=i*2.1+seed;for(let k=14;k<125;k++){const x=C+Math.cos(a)*k+Math.sin(k/17)*6,z=C+Math.sin(a)*k+Math.sin(k/23)*6,h=(10+(1-k/125)*44+noise(k/6,i)*14)*P.h;for(let y=SEA-4;y<SEA+h;y++)ball(x,y,z,1.3,M.black)}}}},
+'123 Cirque basins':{text:'Glacier-carved bowls with a lake in each and knife ridges between.',make(P){const s=spots(Math.round(7*P.a),40,62);
+  land((x,z)=>{const[u,v]=warp(x,z,20,22*P.t);let h=SEA+18+(ridged(x/43+seed,z/43,6)*92+eroded(x/19,z/19,4,1)*12)*P.h;
+    for(const[a,b]of s){const d=Math.hypot(u-a,v-b)/(31*P.w);if(d<1.3)h=Math.min(h,SEA-6+d**3*88*P.h)}return h},{snow:SEA+66,scree:true,treeline:SEA+34,green:1.4});green(.13)}},
+'124 Walled basin':{text:'A green world inside a ring of high cliffs, like a lost valley.',make(P){land((x,z)=>{const[d]=radial(x,z,C,C,22,34*P.t);const R=78*P.w;
+    return SEA+2+(d<R?noise(x/23,z/23)*9-ss(34,10,d)*9+ss(R-24,R,d)*13:(noise(x/23,z/23)*9+13)*ss(R+30,R,d)+ss(R,R+7,d)*88*P.h-ss(R+14,R+55,d)*62*P.h)+eroded(x/21,z/21,4,1)*10},{rock:strataS,green:2.4});green(.24)}},
+'125 Double gorge falls':{text:'Two rivers drop from high cliffs into one deep gorge.',make(P){const top=SEA+84*P.h|0;
+  land((x,z)=>{const gorge=Math.abs(x-C-Math.sin(z/33+seed)*14*P.t);return mix(SEA-4,top+eroded(x/30,z/30,5,1)*18,ss(10*P.w,30*P.w,gorge))},{rock:strataL,green:2});
+  for(const[zz,s]of[[70,-1],[150,1]]){const c=C+Math.sin(zz/33+seed)*14*P.t,edge=c+s*29*P.w|0;for(let x=edge;x>2&&x<N-2;x+=s)for(let w=-3;w<=3;w++){for(let y=top-3;y<top+22;y++)put(x,y,zz+w,y<top-1?M.water:0)}
+    for(let w=-3;w<=3;w++)for(let x=edge;x!==Math.round(c);x-=s){if(!get(x,top-3,zz+w)){for(let y=SEA;y<top-1;y++)put(x,y,zz+w,M.water);break}put(x,top-2,zz+w,M.water)}}green(.18)}},
+'126 Striped fins':{text:'Long parallel rock fins with narrow passages between them.',make(P){land((x,z)=>{const[u,v]=warp(x,z,40,30*P.t),p=Math.abs(((u+v*.2)/(21/P.a**.5)%1+1)%1-.5)*2;
+    return SEA+2+ss(.45,.12,p)*(26+noise(v/37,u/71)*88)*P.h*ss(.2,.45,noise(x/63,z/63)+.1)+noise(x/9,z/9)*4},{rock:strataR,top:M.sand,green:.9})}},
+'127 Shattered coast':{text:'A coastline broken into fingers, stacks and narrow inlets.',make(P){land((x,z)=>{const[u,v]=warp(x,z,24,62*P.t);const land_=ss(C+38,C-38,v+(ridged(u/27,v/44,4)-.45)*110/P.a**.5);
+    return SEA-16+noise(x/9,z/9)*6+land_*(52+eroded(x/34,z/34,5,1)*42)*P.h},{rock:strataL,green:1.6});green(.15)}},
+'128 Great massif':{text:'One enormous mountain filling the whole area, ridges and all.',make(P){land((x,z)=>{const[d,a]=radial(x,z,C,C,30,34*P.t),k=Math.max(0,1-d/(118*P.w));
+    return SEA+2+k**1.35*(118+ridged(a*4.5+seed,d/48,4)*68)*P.h+eroded(x/17,z/17,5,1)*19*ss(0,.25,k)},{snow:SEA+104,scree:true,treeline:SEA+44,green:1.4});green(.14)}},
+});
+for(const[g,list_]of[[LANDMARKS,['Skull mountain','Giant stone hand','Lava volcano','Great monolith']],[CAVES,['Crystal geode']],[NETHER,['Buried colossus']]])for(const n of list_)delete g[n];
+const GROUPS={'Landmarks':LANDMARKS,'Terrain':TERRAIN,'Caves':CAVES,'Nether':NETHER,'End':END};
+const DIM={};for(const[g,d]of Object.entries({Caves:'cave',Nether:'nether',End:'end'}))for(const n in GROUPS[g])DIM[n]=d;
+
+// light for worlds without sun: coarse grid filled by glowing blocks
+const GLOW={[M.lava]:[1,.45,.1],[M.gs]:[1,.8,.45],[M.shroom]:[1,.6,.3],[M.glow]:[.45,1,.75],[M.crys]:[.6,.3,1],[M.crys2]:[.25,.85,1]};
+const LC=8,LN=Math.ceil(N/LC),lm=new Float32Array(LN*LN*LN*3);
+function bakeLight(){lm.fill(0);const cnt=new Map();
+  each((x,y,z)=>{const g=GLOW[grid[idx(x,y,z)]];if(!g||(get(x,y+1,z)&&get(x+1,y,z)&&get(x-1,y,z)&&get(x,y,z+1)&&get(x,y,z-1)))return;const k=(x/LC|0)+LN*((z/LC|0)+LN*(y/LC|0));let c=cnt.get(k);if(!c)cnt.set(k,c=[0,0,0,0,x/LC|0,y/LC|0,z/LC|0]);c[0]+=g[0];c[1]+=g[1];c[2]+=g[2];c[3]++});
+  for(const[r,g,b,n,X,Y,Z]of cnt.values()){const power=Math.min(1,n/10)*.33;
+    for(let a=-3;a<=3;a++)for(let c=-3;c<=3;c++)for(let d=-3;d<=3;d++){const f=1-Math.hypot(a,c,d)/3.6;if(f<=0||X+a<0||X+a>=LN||Y+c<0||Y+c>=LN||Z+d<0||Z+d>=LN)continue;
+      const i=3*(X+a+LN*(Z+d+LN*(Y+c)));lm[i]+=r/n*power*f*f;lm[i+1]+=g/n*power*f*f;lm[i+2]+=b/n*power*f*f}}}
+const glowAt=(x,y,z,ch)=>Math.min(.9,lm[3*(clamp(x/LC|0,0,LN-1)+LN*(clamp(z/LC|0,0,LN-1)+LN*clamp(y/LC|0,0,LN-1)))+ch]);
+
+const cv=document.createElement('canvas');document.body.appendChild(cv);
+const gl=cv.getContext('webgl2',{antialias:true});
+function sh(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s}
+const prog=gl.createProgram();
+gl.attachShader(prog,sh(gl.VERTEX_SHADER,`#version 300 es
+layout(location=0) in vec3 p;layout(location=1) in vec3 c;uniform mat4 m;out vec3 col;out float d;
+void main(){col=c;gl_Position=m*vec4(p,1.);d=gl_Position.w;}`));
+gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,`#version 300 es
+precision highp float;in vec3 col;in float d;uniform float al;uniform vec3 sky;out vec4 o;
+void main(){o=vec4(mix(col,sky,clamp((d-450.)/600.,0.,1.)),al);}`));
+gl.linkProgram(prog);gl.useProgram(prog);
+const um=gl.getUniformLocation(prog,'m'),ua=gl.getUniformLocation(prog,'al'),us=gl.getUniformLocation(prog,'sky');
+let meshes=[];
+let yaw=.8,pitch=.6,dist=370,tx=0,ty=55,tz=0,drag=null;
+cv.onpointerdown=e=>{drag=[e.clientX,e.clientY,e.button];cv.setPointerCapture(e.pointerId)};
+cv.onpointerup=()=>drag=null;
+cv.oncontextmenu=e=>e.preventDefault();
+cv.onpointermove=e=>{if(!drag)return;const dx=e.clientX-drag[0],dy=e.clientY-drag[1];drag[0]=e.clientX;drag[1]=e.clientY;
+  if(drag[2]===2){const k=dist/800;tx-=Math.cos(yaw)*dx*k;tz+=Math.sin(yaw)*dx*k;ty+=dy*k}
+  else{yaw-=dx*.006;pitch=Math.max(-.2,Math.min(1.5,pitch+dy*.006))}};
+cv.onwheel=e=>{e.preventDefault();dist=Math.max(30,Math.min(900,dist*(e.deltaY>0?1.1:.9)))};
+function matrix(){
+  const ex=tx+dist*Math.cos(pitch)*Math.sin(yaw),ey=ty+dist*Math.sin(pitch),ez=tz+dist*Math.cos(pitch)*Math.cos(yaw);
+  let f=[tx-ex,ty-ey,tz-ez];const fl=Math.hypot(...f);f=f.map(v=>v/fl);
+  let r=[-f[2],0,f[0]];const rl=Math.hypot(...r);r=r.map(v=>v/rl);
+  const u=[r[1]*f[2]-r[2]*f[1],r[2]*f[0]-r[0]*f[2],r[0]*f[1]-r[1]*f[0]];
+  const dot=a=>a[0]*ex+a[1]*ey+a[2]*ez;
+  const t=1/Math.tan(.48),asp=cv.width/cv.height,n=1,F=2000,A=(F+n)/(n-F),Bz=2*F*n/(n-F);
+  const rows=[[...r.map(v=>v*t/asp),-dot(r)*t/asp],[...u.map(v=>v*t),-dot(u)*t],[...f.map(v=>-v*A),dot(f)*A+Bz],[...f,-dot(f)]];
+  for(let j=0;j<4;j++)rows[0][j]+=Math.min(.5,320/innerWidth)*rows[3][j];
+  const out=new Float32Array(16);for(let i=0;i<4;i++)for(let j=0;j<4;j++)out[j*4+i]=rows[i][j];return out;
+}
+function frame(){
+  const k=Math.min(devicePixelRatio,2),w=innerWidth*k|0,h=innerHeight*k|0;
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;cv.style.width='100vw';cv.style.height='100vh'}
+  gl.viewport(0,0,w,h);gl.clearColor(...SKY,1);gl.uniform3fv(us,SKY);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);
+  gl.uniformMatrix4fv(um,false,matrix());
+  for(const m of meshes){
+    if(m.al<1){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false)}
+    gl.uniform1f(ua,m.al);gl.bindVertexArray(m.vao);gl.drawElements(gl.TRIANGLES,m.n,gl.UNSIGNED_INT,0);
+    gl.disable(gl.BLEND);gl.depthMask(true);
+  }
+  requestAnimationFrame(frame);
+}
+
+function house(){ // 10x8 blocks, for scale
+  const x0=N/2-3,z0=N-14;let y=H-1;while(y>0&&!grid[idx(x0+2,y,z0+2)])y--;
+  for(let x=0;x<5;x++)for(let z=0;z<4;z++)for(let dy=1;dy<=3;dy++)grid[idx(x0+x,y+dy,z0+z)]=dy===3?M.roof:M.wood;
+}
+
+const FACES=[[1,0,0,.8],[-1,0,0,.62],[0,1,0,1],[0,-1,0,.45],[0,0,1,.72],[0,0,-1,.68]];
+const CORN=[[[1,0,0],[1,1,0],[1,1,1],[1,0,1]],[[0,0,1],[0,1,1],[0,1,0],[0,0,0]],[[0,1,1],[1,1,1],[1,1,0],[0,1,0]],[[0,0,0],[1,0,0],[1,0,1],[0,0,1]],[[1,0,1],[1,1,1],[0,1,1],[0,0,1]],[[0,0,0],[0,1,0],[1,1,0],[1,0,0]]];
+const SUN=[.62,.66,.42].map(v=>v/Math.hypot(.62,.66,.42));
+function lit(x,y,z){for(let t=1;t<150;t+=1.3){const X=x+SUN[0]*t|0,Y=y+SUN[1]*t|0,Z=z+SUN[2]*t|0;if(X<0||X>=N||Z<0||Z>=N||Y>=H)return 1;const v=grid[idx(X,Y,Z)];if(v&&v!==M.water)return 0}return 1}
+function open_(x,y,z){let s=0,n=0;for(let a=-2;a<=2;a+=2)for(let b=-2;b<=2;b+=2){n++;if(!get(x+a,y+2,z+b))s++}return s/n}
+let dark,cutY=H,cutZ=N;
+function mesh(){
+  for(const m of meshes){gl.deleteVertexArray(m.vao);m.bufs.forEach(x=>gl.deleteBuffer(x))}meshes=[];
+  const solid={p:[],c:[],i:[]},water={p:[],c:[],i:[]},col=[0,0,0];
+  for(let y=0;y<cutY;y++)for(let z=0;z<cutZ;z++)for(let x=0;x<N;x++){
+    const v=grid[idx(x,y,z)];if(!v)continue;
+    for(let f=0;f<6;f++){
+      const[dx,dy,dz,l]=FACES[f],X=x+dx,Y=y+dy,Z=z+dz;
+      if(Y<0)continue;
+      const n=X<0||X>=N||Z<0||Z>=cutZ||Y>=cutY?0:grid[idx(X,Y,Z)];
+      if(n&&!(n===M.water&&v!==M.water))continue;
+      if(v===M.water&&f!==2&&n)continue;
+      const o=v===M.water?water:solid,b=o.p.length/3;
+      const sun=Math.max(0,dx*SUN[0]+dy*SUN[1]+dz*SUN[2]),vis=sun>0&&(!dark||dark==='end')?lit(X+.5,Y+.5,Z+.5):0;
+      const amb=(.36+.2*dy)*(.55+.45*open_(X,Y,Z))+.12;
+      const glows=GLOW[v],jit=(.93+.14*hash(x*31+y,z*17+y))/255,hx=COL[v],rgb=[hx>>16,hx>>8&255,hx&255];
+      for(let ch=0;ch<3;ch++){let k;
+        if(glows)k=1.1;
+        else if(dark&&dark!=='end')k=(.3+.12*dy+.07*dx+.04*dz)*(.4+.6*open_(X,Y,Z))+.1+glowAt(X,Y,Z,ch);
+        else k=amb+.72*sun*vis+(dark?glowAt(X,Y,Z,ch):0);
+        col[ch]=Math.min(1,rgb[ch]*k*jit*(ch===0?1+.05*vis:ch===2?1.1-.1*vis:1))}
+      for(const c of CORN[f]){o.p.push(x+c[0]-N/2,y+c[1],z+c[2]-N/2);o.c.push(col[0],col[1],col[2])}
+      o.i.push(b,b+1,b+2,b,b+2,b+3);
+    }
+  }
+  for(const[o,al]of[[solid,1],[water,.7]]){
+    const vao=gl.createVertexArray();gl.bindVertexArray(vao);
+    const buf=(target,data)=>{const b=gl.createBuffer();gl.bindBuffer(target,b);gl.bufferData(target,data,gl.STATIC_DRAW);return b};
+    const bufs=[];
+    [o.p,o.c].forEach((d,i)=>{bufs.push(buf(gl.ARRAY_BUFFER,new Float32Array(d)));gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,0,0)});
+    bufs.push(buf(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(o.i)));
+    meshes.push({vao,bufs,n:o.i.length,al});
+  }
+}
+
+const $=id=>document.getElementById(id);
+const names=Object.keys(CATS);
+let current=decodeURIComponent(location.hash.slice(1))||names[0];
+const picked=new Set(),mix_=new Set(),saved=["Deep meanders + Mushroom land + Cave mouths + seed 391", "Cracks, rifts and pits + Desert + Sinkholes + seed 4265", "Water sculptures + Temperate forest + Sinkholes + seed 5960", "Twisted and folded rock + Badlands + Crystal spires + Old ruins + Land bridges + seed 6991", "Cracks, rifts and pits + Mushroom land + Sinkholes + Great rift + Winding river + seed 6136", "Stacked and balanced stones + Badlands + Sinkholes + Waterfalls + seed 3488", "Fjord + Flower highland + Old ruins + Rock towers + seed 1965"];
+try{const k=JSON.parse(localStorage.getItem("combos"));if(k)for(const c of k)if(!saved.includes(c))saved.push(c)}catch(e){}
+const recipe=()=>[current,biome,...mix_,'seed '+seed].join(' + ');
+const firstNo=c=>names.indexOf(c)*10+11;
+function list(){
+  const c=CATS[current];$('list').innerHTML='';
+  if(!c)return;
+  c.ideas.forEach((t,i)=>{const n=firstNo(current)+i,l=document.createElement('label'),b=document.createElement('input');
+    b.type='checkbox';b.checked=picked.has(n);b.onchange=()=>{b.checked?picked.add(n):picked.delete(n);picks()};
+    l.append(b,` ${n}. ${t}${i===0?'  (shown in 3D)':''}`);$('list').appendChild(l)});
+}
+function picks(){$('picks').value=[[...picked].sort((a,b)=>a-b).join(', '),...saved].filter(Boolean).join('; ')}
+function build(){
+  const P={h:+$('h').value,t:+$('t').value,a:+$('a').value,w:+$('w').value},sc=CATS[current]||SCENES[current]||MORE[current]||Object.assign({},...Object.values(GROUPS))[current],dim=DIM[current];
+  for(const k of ['h','t','a','w'])$('v'+k).textContent='×'+(+$(k).value).toFixed(1);
+  $('info').textContent='Generating…';
+  setTimeout(()=>{
+    grid.fill(0);rnd=mulberry(seed);const chosen=biome;if(dim)biome='Original';palette();
+    if(dim==='nether')SKY=[.2,.06,.05];if(dim==='end')SKY=[.07,.05,.11];if(dim==='cave')SKY=[.08,.09,.11];
+    sc.make(P);
+    if(!dim){for(const f of mix_){FEATURES[f](hmap(),P)}
+    paintBiome();house();}
+    biome=chosen;dark=dim;if(dim)bakeLight();mesh();
+    $('info').innerHTML=`<b>${sc.shown||current}</b><br>${sc.text}<br><i>${recipe()}</i>`;
+  },30);
+}
+function select(name){
+  current=name;const all=Object.assign({},CATS,...Object.values(GROUPS)),d=DIM[name];
+  const cam=(all[name]||{}).cam||(d==='cave'||d==='nether'?{yaw:.35,pitch:.5,ty:45}:{yaw:.8,pitch:.6,ty:55});
+  $('cy').value=d==='nether'?125:d==='cave'?110:224;$('cz').value=d==='cave'||d==='nether'?140:224;cutY=+$('cy').value;cutZ=+$('cz').value;
+  yaw=cam.yaw;pitch=cam.pitch;ty=cam.ty;tx=0;tz=0;dist=370;
+  document.querySelectorAll('button[data-n]').forEach(e=>e.className=e.dataset.n===name?'on':'');
+  list();build();
+}
+const add=(box,name,label)=>{const b=document.createElement('button');b.dataset.n=name;b.textContent=label;b.onclick=()=>select(name);$(box).appendChild(b)};
+names.forEach(n=>add('cats',n,`${firstNo(n)}–${firstNo(n)+9} ${n}`));
+Object.keys(SCENES).forEach(n=>add('scenes',n,n));
+Object.keys(MORE).forEach(n=>add('more',n,n));
+for(const[g,list_]of Object.entries(GROUPS)){const d=document.createElement('details');d.innerHTML=`<summary>${g} (${Object.keys(list_).length})</summary><div id="g-${g}"></div>`;d.open=true;$('groups').appendChild(d);Object.keys(list_).forEach(n=>add('g-'+g,n,n))}
+for(const k of ['cy','cz'])$(k).onchange=()=>{cutY=+$('cy').value;cutZ=+$('cz').value;mesh()};
+for(const k of ['h','t','a','w'])$(k).onchange=build;
+picks();
+$('seed').onclick=()=>{seed++;build()};
+for(const n in BIOMES)$('biome').add(new Option(n,n));
+$('biome').onchange=()=>{biome=$('biome').value;build()};
+for(const f in FEATURES){const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.dataset.f=f;
+  c.onchange=()=>{c.checked?mix_.add(f):mix_.delete(f);build()};l.append(c,' '+f);$('mix').appendChild(l)}
+const sync=()=>{$('biome').value=biome;document.querySelectorAll('input[data-f]').forEach(c=>c.checked=mix_.has(c.dataset.f))};
+const any=a=>a[Math.random()*a.length|0];
+$('surprise').onclick=()=>{seed=Math.random()*9999|0;biome=any(Object.keys(BIOMES).slice(1));mix_.clear();
+  const n=1+(Math.random()*3|0);while(mix_.size<n)mix_.add(any(Object.keys(FEATURES)));
+  sync();select(any([...names,...Object.keys(SCENES),...Object.keys(MORE),...Object.values(GROUPS).flatMap(Object.keys)]))};
+$('save').onclick=()=>{saved.push(recipe());try{localStorage.setItem('combos',JSON.stringify(saved))}catch(e){};picks()};
+select(current);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

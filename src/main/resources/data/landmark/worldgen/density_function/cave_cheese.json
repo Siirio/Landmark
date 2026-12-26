@@ -1,0 +1,41 @@
+{
+ "type": "minecraft:interpolated",
+ "argument": {
+  "type": "minecraft:range_choice",
+  "input": "minecraft:y",
+  "min_inclusive": -64.0,
+  "max_exclusive": 321.0,
+  "when_in_range": {
+   "type": "minecraft:add",
+   "argument1": {
+    "type": "minecraft:mul",
+    "argument1": 4.0,
+    "argument2": {
+     "type": "minecraft:square",
+     "argument": {
+      "type": "minecraft:noise",
+      "noise": "minecraft:cave_layer",
+      "xz_scale": 0.75,
+      "y_scale": 6.0
+     }
+    }
+   },
+   "argument2": {
+    "type": "minecraft:clamp",
+    "input": {
+     "type": "minecraft:add",
+     "argument1": 0.55,
+     "argument2": {
+      "type": "minecraft:noise",
+      "noise": "minecraft:cave_cheese",
+      "xz_scale": 1.0,
+      "y_scale": 0.9
+     }
+    },
+    "min": -1.0,
+    "max": 1.0
+   }
+  },
+  "when_out_of_range": 1.0
+ }
+}

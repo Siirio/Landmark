@@ -1,0 +1,14 @@
+{
+ "values": [
+  {
+   "id": "landmark:sand_desert",
+   "required": false
+  },
+  {
+   "id": "landmark:desert",
+   "required": false
+  },
+  "landmark:desert_scrub",
+  "landmark:dune_sea"
+ ]
+}

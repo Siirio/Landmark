@@ -1,0 +1,44 @@
+plugins {
+    id 'java'
+    id 'net.minecraftforge.gradle' version '6.0.54'
+    id 'org.spongepowered.mixin' version '0.7-SNAPSHOT'
+}
+version = '0.1.0'
+group = 'com.siirio.landmark'
+base { archivesName = 'landmark' }
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+minecraft {
+    mappings channel: 'official', version: '1.20.1'
+    accessTransformer = file('src/main/resources/META-INF/accesstransformer.cfg')
+}
+repositories { mavenCentral() }
+dependencies {
+    minecraft 'net.minecraftforge:forge:1.20.1-47.4.10'
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+}
+mixin {
+    add sourceSets.main, 'landmark.refmap.json'
+    config 'landmark.mixins.json'
+}
+tasks.named('jar', Jar).configure {
+    manifest { attributes('MixinConfigs': 'landmark.mixins.json') }
+    finalizedBy 'reobfJar'
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+// Scene data is 20 MB of generated binaries: baked from design/ when the preview or the baker changes, not committed.
+def bakeScenes = tasks.register('bakeScenes', Exec) {
+    inputs.dir 'design'
+    inputs.dir 'bake'
+    outputs.dir 'src/main/resources/data/landmark/scenes'
+    outputs.dir 'src/main/resources/data/landmark/worldgen/biome'
+    outputs.file 'src/main/resources/data/landmark/variants.json'
+    commandLine 'node', 'bake/bake.mjs'
+}
+tasks.named('processResources') {
+    dependsOn bakeScenes
+    // surface rules name vanilla biomes: add our climate variants to the built copy
+    doLast {
+        exec { commandLine 'node', 'bake/biomes.mjs', '--surface', new File(destinationDir, 'data/minecraft/worldgen/noise_settings/overworld.json') }
+    }
+}

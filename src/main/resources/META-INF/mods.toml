@@ -1,0 +1,33 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="All Rights Reserved"
+logoFile="icon.png"
+
+[[mods]]
+modId="landmark"
+version="0.1.0"
+displayName="Landmark"
+authors="Siirio"
+description='''Extreme but real terrain for the Overworld, Nether and End, with big varied trees.'''
+
+[[dependencies.landmark]]
+modId="forge"
+mandatory=true
+versionRange="[47,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.landmark]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.21)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.landmark]]
+modId="ec_ad"
+mandatory=false
+versionRange="[1.0,)"
+# our crater_valid tag must replace theirs
+ordering="AFTER"
+side="BOTH"

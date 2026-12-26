@@ -1,0 +1,109 @@
+{
+ "values": [
+  {
+   "id": "landmark:landmark",
+   "required": false
+  },
+  {
+   "id": "landmark:mushroom_land",
+   "required": false
+  },
+  {
+   "id": "landmark:desert",
+   "required": false
+  },
+  {
+   "id": "landmark:temperate_forest",
+   "required": false
+  },
+  {
+   "id": "landmark:badlands",
+   "required": false
+  },
+  {
+   "id": "landmark:flower_highland",
+   "required": false
+  },
+  {
+   "id": "landmark:red_canyon",
+   "required": false
+  },
+  {
+   "id": "landmark:sand_desert",
+   "required": false
+  },
+  {
+   "id": "landmark:glacier",
+   "required": false
+  },
+  {
+   "id": "landmark:volcanic",
+   "required": false
+  },
+  {
+   "id": "landmark:mineral_terraces",
+   "required": false
+  },
+  "landmark:lavender_fields",
+  "landmark:golden_steppe",
+  "landmark:wildflower_downs",
+  "landmark:highland_heath",
+  "landmark:frost_barrens",
+  "landmark:silver_tundra",
+  "landmark:jacaranda_grove",
+  "landmark:amber_woods",
+  "landmark:crimson_wildwood",
+  "landmark:mossy_oakwood",
+  "landmark:ancient_forest",
+  "landmark:ember_crags",
+  "landmark:bluebell_wood",
+  "landmark:golden_aspen",
+  "landmark:silverleaf_woods",
+  "landmark:blossom_birch",
+  "landmark:gloom_hollow",
+  "landmark:jacaranda_gloom",
+  "landmark:blue_spruce_taiga",
+  "landmark:travertine_coast",
+  "landmark:exposed_rabbit_holes",
+  "landmark:waterside_taiga",
+  "landmark:tall_spruce_forest",
+  "landmark:bamboo_roads",
+  "landmark:larch_highland",
+  "landmark:cedar_cathedral",
+  "landmark:cypress_vale",
+  "landmark:frosted_silver_forest",
+  "landmark:emerald_rainforest",
+  "landmark:orchid_jungle",
+  "landmark:palm_lowland",
+  "landmark:golden_savanna",
+  "landmark:crimson_savanna",
+  "landmark:baobab_plateau",
+  "landmark:thorn_scrub",
+  "landmark:desert_scrub",
+  "landmark:dune_sea",
+  "landmark:painted_mesa",
+  "landmark:juniper_mesa",
+  "landmark:willow_mire",
+  "landmark:blackwater_bog",
+  "landmark:turquoise_mangroves",
+  "landmark:palm_coast",
+  "landmark:alpine_meadow",
+  "landmark:tulip_meadow",
+  "landmark:granite_moor",
+  "landmark:stone_pine_heights",
+  "landmark:plum_blossom_vale",
+  "landmark:frozen_larch_grove",
+  "landmark:lichen_crags",
+  "landmark:coral_lagoon",
+  "landmark:turquoise_shallows",
+  "landmark:jade_sea",
+  "landmark:steel_sea",
+  "landmark:emerald_river",
+  "landmark:glacier_melt_river",
+  "landmark:bonsai_isles",
+  "landmark:windswept_shore",
+  "landmark:kyonite",
+  "landmark:lilac_field",
+  "landmark:crystal_grotto"
+ ]
+}

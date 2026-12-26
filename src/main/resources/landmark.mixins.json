@@ -1,0 +1,27 @@
+{
+  "required": true,
+  "package": "com.siirio.landmark.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "refmap": "landmark.refmap.json",
+  "mixins": [
+    "ContextAccessor",
+    "SurfaceRuleMixin",
+    "NoiseChunkMixin",
+    "SpikeCacheMixin",
+    "StructureMixin",
+    "TrunkPlacerMixin",
+    "FoliagePlacerMixin",
+    "BiomeFillMixin",
+    "BaseHeightMixin",
+    "LocateBiomeMixin",
+    "PossibleBiomesMixin",
+    "LeafVineMixin",
+    "LeafVineGrowthMixin",
+    "CarverMixin",
+    "ConfiguredFeatureMixin",
+    "NetherCarverMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

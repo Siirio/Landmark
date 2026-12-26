@@ -1,0 +1,13 @@
+{
+ "variants": {
+  "type=bottom": {
+   "model": "landmark:block/mushroom_stem_slab"
+  },
+  "type=double": {
+   "model": "landmark:block/mushroom_stem_full"
+  },
+  "type=top": {
+   "model": "landmark:block/mushroom_stem_slab_top"
+  }
+ }
+}

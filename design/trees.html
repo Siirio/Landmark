@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Trees and forests preview</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#0d1117;font:13px system-ui,sans-serif;color:#e6edf3}
+  #ui{position:fixed;left:10px;top:10px;width:300px;max-height:calc(100vh - 40px);overflow:auto;background:#161b22e8;border:1px solid #30363d;border-radius:8px;padding:10px}
+  #ui button{background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:5px;padding:5px 8px;margin:0 4px 4px 0;cursor:pointer}
+  #ui button.on{background:#1f6feb;border-color:#1f6feb}
+  #ui label{display:block;margin-top:6px}
+  #ui input{width:100%}
+  #info{margin-top:8px;color:#9da7b3;line-height:1.4}
+  #groups summary{cursor:pointer;margin:4px 0;font-weight:600}
+  #cats button{display:block;width:100%;text-align:left;margin:0 0 3px;padding:3px 8px}
+  #list{margin:8px 0;border-top:1px solid #30363d;border-bottom:1px solid #30363d;padding:4px 0}
+  #ui #list label{margin:2px 0;cursor:pointer}
+  #ui #list input{width:auto}
+  #picks{width:100%;box-sizing:border-box;background:#0d1117;color:#e6edf3;border:1px solid #30363d;border-radius:5px;padding:4px}
+  #mix{display:grid;grid-template-columns:1fr 1fr}
+  #ui #mix label{margin:1px 0;cursor:pointer}
+  #ui #mix input{width:auto}
+  #ui select{width:100%;background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:5px;padding:3px}
+  #groups button,#more button{display:block;width:100%;text-align:left;margin:0 0 3px;padding:3px 8px}
+</style>
+<style>#forests,#species{display:grid;grid-template-columns:1fr 1fr;gap:3px}#ui #forests button,#ui #species button{margin:0;padding:3px 6px}</style></head><body>
+<div id="ui"><a href="index.html" style="color:#58a6ff">← Landforms</a><br><b>Forests</b><div id="forests"></div><div style="margin-top:8px"><b>Single trees</b></div><div id="species"></div><button id="seed" style="margin-top:8px">New seed</button><div id="info"></div></div>
+<script type="module">
+// 1 voxel = 1 block
+const N=160,H=112,G=6;
+const grid=new Uint8Array(N*H*N), idx=(x,y,z)=>x+N*(z+N*y);
+let seed=3,rnd;
+const mulberry=a=>()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const hash=(x,z)=>{let h=(x*374761393+z*668265263+seed*1442695041)|0;h=Math.imul(h^(h>>>13),1274126177);return((h^(h>>>16))>>>0)/4294967296};
+const smooth=t=>t*t*(3-2*t);
+function noise(x,z){const xi=Math.floor(x),zi=Math.floor(z),u=smooth(x-xi),v=smooth(z-zi);const a=hash(xi,zi),b=hash(xi+1,zi),c=hash(xi,zi+1),d=hash(xi+1,zi+1);return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v}
+const R=(a,b)=>a+rnd()*(b-a), mix=(a,b,t)=>a+(b-a)*t;
+
+const M={},COL=[0];
+for(const[k,c]of Object.entries({grass:0x6c9440,dirt:0x7a5a3c,water:0x34707a,sand:0xd2c08c,snow:0xeef4f8,stone:0x8d8a84,person:0xd8483c,
+  oakW:0x6b5032,darkW:0x41301f,birchW:0xdcd8cc,birchB:0x3b3833,pineW:0x4e3a26,redW:0x8a4a30,jungW:0x6f5a34,cherryW:0x4a2f34,mangW:0x6e3a32,acaW:0x6a615a,deadW:0x8b7f6f,
+  oakL:0x4a7a2c,oakL2:0x619236,darkL:0x2f5522,birchL:0x86a64a,birchY:0xd6b13c,pineL:0x2c4a30,pineL2:0x3d603c,jungL:0x2f8a24,jungL2:0x55a32c,
+  pink:0xf0a6c4,pink2:0xfbd0e0,willL:0x8aaa4c,mangL:0x55813a,acaL:0x7d9430,red:0xbb3f28,orange:0xdb7a25,yellow:0xe0b12e,moss:0x5c7d2c,mossB:0x86974f,
+  vine:0x3f6a26,flowW:0xf2efe4,flowY:0xe9d23c,flowP:0x9a6fd8,shroomR:0xb8372c,shroomB:0x9a7350,dry:0xb4a352,mud:0x4c4038,podzol:0x6b4c28,fern:0x4f8434}))
+  {M[k]=COL.length;COL.push(c)}
+
+const inb=(x,y,z)=>x>=0&&x<N&&z>=0&&z<N&&y>=0&&y<H;
+const get=(x,y,z)=>inb(x,y,z)?grid[idx(x,y,z)]:0;
+const put=(x,y,z,m)=>{x=Math.round(x);y=Math.round(y);z=Math.round(z);if(inb(x,y,z))grid[idx(x,y,z)]=m};
+const air=(x,y,z,m)=>{if(!get(Math.round(x),Math.round(y),Math.round(z)))put(x,y,z,m)};
+function ball(cx,cy,cz,r,m){if(r<.8)return put(cx,cy,cz,m);for(let y=Math.floor(cy-r);y<=cy+r;y++)for(let z=Math.floor(cz-r);z<=cz+r;z++)for(let x=Math.floor(cx-r);x<=cx+r;x++)if((x-cx)**2+(y-cy)**2+(z-cz)**2<=r*r)put(x,y,z,m)}
+// limb from a to b, thickness r0 -> r1, with an optional sag or arch
+function limb(a,b,r0,r1,m,bow=0){const L=Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]),n=Math.ceil(L*1.5)+2;
+  for(let i=0;i<=n;i++){const t=i/n;ball(mix(a[0],b[0],t),mix(a[1],b[1],t)+Math.sin(t*3.1416)*bow,mix(a[2],b[2],t),mix(r0,r1,t),m)}return b}
+// ragged leaf cluster
+function leaves(cx,cy,cz,rx,ry,m,m2=m,holes=.12){for(let y=Math.floor(cy-ry);y<=cy+ry;y++)for(let z=Math.floor(cz-rx);z<=cz+rx;z++)for(let x=Math.floor(cx-rx);x<=cx+rx;x++){
+  const d=Math.hypot((x-cx)/rx,(y-cy)/ry,(z-cz)/rx)+(noise(x/3+y/5,z/3)-.5)*.6;if(d<1&&hash(x*31+y,z*17)>holes)air(x,y,z,noise(x/4,z/4+y/4)>.55?m2:m)}}
+const hang=(x,y,z,len,m)=>{for(let i=0;i<len;i++)air(x,y-i,z,m)};
+const curtain=(cx,cy,cz,r,n,len,m)=>{for(let i=0;i<n;i++){const a=rnd()*6.28,d=Math.sqrt(rnd())*r;const x=cx+Math.cos(a)*d|0,z=cz+Math.sin(a)*d|0;let y=cy;while(y<cy+8&&!get(x,y,z))y++;if(get(x,y,z))hang(x,y-1,z,R(len*.3,len),m)}};
+const roots=(x,y,z,n,len,r,m,up=3)=>{for(let i=0;i<n;i++){const a=i/n*6.283+R(-.3,.3),l=R(len*.6,len);limb([x,y+up,z],[x+Math.cos(a)*l,y-1,z+Math.sin(a)*l],r,.5,m,1)}};
+
+// every species takes a ground position; size and branching differ each time
+const T={
+'Grand oak':(x,y,z)=>{const h=R(12,18),w=R(1.6,2.3);limb([x,y,z],[x,y+h*.6,z],w,w*.8,M.oakW);roots(x,y,z,5,6,1.2,M.oakW);
+  for(let i=0;i<R(5,8);i++){const a=i*1.1+R(0,1),l=R(6,12),e=[x+Math.cos(a)*l,y+h*R(.65,1.05),z+Math.sin(a)*l];limb([x,y+h*R(.3,.6),z],e,1.3,.6,M.oakW,2);leaves(...e,R(4,7),R(3,4.5),M.oakL,M.oakL2)}
+  leaves(x,y+h+2,z,R(6,9),5,M.oakL,M.oakL2)},
+'Ancient split oak':(x,y,z)=>{const k=2+(rnd()*2|0);roots(x,y,z,7,9,1.6,M.darkW);for(let i=0;i<k;i++){const a=i*6.283/k+R(0,.8),e=[x+Math.cos(a)*R(5,11),y+R(13,21),z+Math.sin(a)*R(5,11)];limb([x,y,z],e,2.4,1,M.darkW,-2);
+    leaves(...e,R(6,8),4,M.oakL,M.darkL);const f=[e[0]+Math.cos(a+1)*6,e[1]-3,e[2]+Math.sin(a+1)*6];limb(e,f,1,.5,M.darkW);leaves(...f,4,3,M.oakL2,M.oakL);curtain(e[0],e[1]-3,e[2],6,14,6,M.vine)}},
+'Tall birch':(x,y,z)=>{const h=R(16,28),lx=R(-3,3),lz=R(-3,3);for(let i=0;i<=h;i++){const t=i/h;put(x+lx*t*t,y+i,z+lz*t*t,hash(x+i,z-i)<.18?M.birchB:M.birchW)}
+  const gold=rnd()<.3;for(let i=h*.55;i<=h+2;i+=R(2,3.5))leaves(x+lx*(i/h)**2+R(-1,1),y+i,z+lz*(i/h)**2+R(-1,1),R(2,4)*(1.2-i/h*.5),2,gold?M.birchY:M.birchL,gold?M.yellow:M.oakL2,.2)},
+'Birch clump':(x,y,z)=>{for(let k=0;k<3+rnd()*3;k++){const a=rnd()*6.28,h=R(9,18),e=[x+Math.cos(a)*R(2,6),y+h,z+Math.sin(a)*R(2,6)];limb([x+Math.cos(a),y,z+Math.sin(a)],e,.6,.4,M.birchW);leaves(...e,R(2.5,3.5),R(3,4),M.birchL,M.oakL2,.18)}},
+'Tall spruce':(x,y,z)=>{const h=R(20,34);limb([x,y,z],[x,y+h,z],1.4,.4,M.pineW);for(let i=4;i<h+1;i+=2){const r=(1-i/h)*R(6,7.5)+1;leaves(x,y+i,z,r,1.2,M.pineL,M.pineL2,.06)}leaves(x,y+h+2,z,1,2,M.pineL,M.pineL,0)},
+'Snowy spruce':(x,y,z)=>{const h=R(14,26);limb([x,y,z],[x,y+h,z],1,.4,M.pineW);for(let i=3;i<h;i+=2){const r=(1-i/h)*5.5+1;leaves(x,y+i,z,r,1.1,M.pineL,M.pineL,.05);leaves(x,y+i+1,z,r*.75,.6,M.snow,M.snow,.25)}ball(x,y+h+1,z,1,M.snow)},
+'Giant redwood':(x,y,z)=>{const h=R(58,84),w=R(3,4.4);limb([x,y,z],[x,y+h*.6,z],w,w*.7,M.redW);limb([x,y+h*.6,z],[x,y+h,z],w*.7,.8,M.redW);roots(x,y,z,8,9,2,M.redW,7);
+  for(let i=h*.45;i<h;i+=R(2.5,4)){const a=i*2.4,l=(1-i/h)*13+4,e=[x+Math.cos(a)*l,y+i-R(1,3),z+Math.sin(a)*l];limb([x,y+i,z],e,1,.5,M.redW,1);leaves(...e,R(3,5),1.8,M.pineL,M.pineL2)}leaves(x,y+h,z,3.5,5,M.pineL,M.pineL2)},
+'Wind-bent pine':(x,y,z)=>{const h=R(11,18),d=R(5,10);const a=[x+d*.3,y+h*.5,z],b=[x+d,y+h,z];limb([x,y,z],a,1.4,1,M.pineW);limb(a,b,1,.5,M.pineW,2);for(let i=0;i<4;i++){const t=i/4;leaves(mix(a[0],b[0],t)+R(2,5),mix(a[1],b[1],t)+2,z+R(-3,3),R(3,6),1.3,M.pineL,M.pineL2)}},
+'Kapok giant':(x,y,z)=>{const h=R(34,50);limb([x,y,z],[x,y+h,z],2.8,1.8,M.jungW);roots(x,y,z,6,13,1.8,M.jungW,12);
+  for(let i=0;i<7;i++){const a=i*.9+R(0,.5),l=R(9,17),e=[x+Math.cos(a)*l,y+h+R(0,7),z+Math.sin(a)*l];limb([x,y+h-4,z],e,1.5,.6,M.jungW,3);leaves(...e,R(6,9),3,M.jungL,M.jungL2);curtain(e[0],e[1]-2,e[2],7,12,18,M.vine)}},
+'Vine tree':(x,y,z)=>{const h=R(10,20);const m=[x+R(-3,3),y+h*.5,z+R(-3,3)];limb([x,y,z],m,1.3,1,M.jungW);limb(m,[x,y+h,z],1,.7,M.jungW);leaves(x,y+h,z,R(5,7),4,M.jungL,M.jungL2);curtain(x,y+h-3,z,6,30,h*.8,M.vine)},
+'Jungle palm':(x,y,z)=>{const h=R(12,22),lx=R(-7,7),lz=R(-7,7),top=[x+lx,y+h,z+lz];limb([x,y,z],top,1,.6,M.jungW,3);for(let i=0;i<7;i++){const a=i*.9,l=R(6,9),e=[top[0]+Math.cos(a)*l,top[1]-R(1,4),top[2]+Math.sin(a)*l];limb(top,e,.9,.4,i%2?M.jungL:M.jungL2,3)}},
+'Twisted dark oak':(x,y,z)=>{const h=R(11,16),tw=R(1.5,3);for(let s=0;s<3;s++)for(let i=0;i<=h;i++){const a=i/h*3.6+s*2.1;ball(x+Math.cos(a)*tw*(1-i/h*.4),y+i,z+Math.sin(a)*tw*(1-i/h*.4),1.2,M.darkW)}
+  roots(x,y,z,6,8,1.3,M.darkW,4);for(let i=0;i<5;i++){const a=i*1.3+R(0,1),e=[x+Math.cos(a)*R(5,10),y+h+R(-1,4),z+Math.sin(a)*R(5,10)];limb([x,y+h*.8,z],e,1,.6,M.darkW,1);leaves(...e,R(5,7),3,M.darkL,M.darkL);curtain(e[0],e[1]-2,e[2],5,8,5,M.vine)}},
+'Umbrella acacia':(x,y,z)=>{const h=R(9,15);const f=[x+R(-3,3),y+h*.45,z+R(-3,3)];limb([x,y,z],f,1.4,1.1,M.acaW);for(let i=0;i<2+rnd()*3;i++){const a=i*2.2+R(0,1),e=[f[0]+Math.cos(a)*R(4,9),y+h+R(-1,4),f[2]+Math.sin(a)*R(4,9)];limb(f,e,1,.6,M.acaW,-1);leaves(...e,R(5,8),1.6,M.acaL,M.oakL2)}},
+'Baobab':(x,y,z)=>{const h=R(13,22),w=R(3.5,5.5);for(let i=0;i<=h;i++)ball(x,y+i,z,w*(1-.35*(i/h)**3+.15*Math.sin(i/h*3.14)),M.acaW);for(let i=0;i<7;i++){const a=i*.9,e=[x+Math.cos(a)*R(6,10),y+h+R(3,7),z+Math.sin(a)*R(6,10)];limb([x,y+h,z],e,1.4,.5,M.acaW);leaves(...e,R(3,4.5),2,M.acaL,M.acaL,.2)}},
+'Weeping willow':(x,y,z)=>{const h=R(12,17);limb([x,y,z],[x+R(-2,2),y+h*.55,z+R(-2,2)],2.1,1.6,M.oakW);roots(x,y,z,6,7,1.2,M.oakW);for(let i=0;i<6;i++){const a=i+R(0,.6),e=[x+Math.cos(a)*R(5,9),y+h+R(-2,2),z+Math.sin(a)*R(5,9)];limb([x,y+h*.5,z],e,1.1,.5,M.oakW,3);leaves(...e,4.5,2.2,M.willL,M.oakL2)}
+  curtain(x,y+h-2,z,12,130,h*.85,M.willL)},
+'Mangrove':(x,y,z)=>{const h=R(10,17),b=y+R(4,6);for(let i=0;i<7;i++){const a=i*.9+R(0,.5),l=R(4,8);limb([x,b,z],[x+Math.cos(a)*l,y-3,z+Math.sin(a)*l],.9,.6,M.mangW,3)}limb([x,b,z],[x,y+h,z],1.3,.9,M.mangW);
+  leaves(x,y+h+1,z,R(6,8),3.5,M.mangL,M.oakL);curtain(x,y+h-1,z,6,20,7,M.vine)},
+'Sprawling cherry':(x,y,z)=>{const h=R(9,14);limb([x,y,z],[x,y+h*.5,z],1.7,1.3,M.cherryW);roots(x,y,z,4,5,1,M.cherryW,2);for(let i=0;i<4+rnd()*2;i++){const a=i*1.4+R(0,.8),l=R(7,12),e=[x+Math.cos(a)*l,y+h+R(-2,3),z+Math.sin(a)*l];limb([x,y+h*.4,z],e,1.2,.5,M.cherryW,3);leaves(...e,R(4.5,6.5),3,M.pink,M.pink2)}
+  leaves(x,y+h+2,z,6,3.5,M.pink,M.pink2)},
+'Weeping cherry':(x,y,z)=>{const h=R(11,15);limb([x,y,z],[x+R(-3,3),y+h,z+R(-3,3)],1.4,.8,M.cherryW,2);leaves(x,y+h,z,R(6,8),3.5,M.pink2,M.pink);curtain(x,y+h-2,z,7,70,h*.7,M.pink)},
+'Autumn maple':(x,y,z)=>{const h=R(10,17),c=[[M.red,M.orange],[M.orange,M.yellow],[M.yellow,M.birchY],[M.red,M.red]][rnd()*4|0];limb([x,y,z],[x,y+h*.6,z],1.4,1,M.darkW);for(let i=0;i<4;i++){const a=i*1.6+R(0,1),e=[x+Math.cos(a)*R(3,6),y+h*R(.7,1),z+Math.sin(a)*R(3,6)];limb([x,y+h*.45,z],e,.8,.4,M.darkW,1);leaves(...e,R(4,5.5),3.5,...c)}leaves(x,y+h+1,z,5,4,...c)},
+'Dead snag':(x,y,z)=>{const h=R(8,22);limb([x,y,z],[x+R(-3,3),y+h,z+R(-3,3)],1.5,.5,M.deadW);for(let i=0;i<3+rnd()*4;i++){const a=rnd()*6.28,s=y+h*R(.35,.9);limb([x,s,z],[x+Math.cos(a)*R(3,7),s+R(-1,5),z+Math.sin(a)*R(3,7)],.7,.4,M.deadW)}},
+'Fallen giant':(x,y,z)=>{const a=rnd()*6.28,l=R(16,30),e=[x+Math.cos(a)*l,y+2,z+Math.sin(a)*l];limb([x,y+2,z],e,2.4,1.6,M.oakW);for(let i=0;i<50;i++){const t=rnd(),X=mix(x,e[0],t)+R(-1,1),Z=mix(z,e[2],t)+R(-1,1);let Y=y+7;while(Y>y&&!get(Math.round(X),Y,Math.round(Z)))Y--;if(Y>y)put(X,Y+1,Z,rnd()<.8?M.moss:M.shroomB)}roots(x,y+1,z,6,5,.9,M.darkW,3)},
+'Bush':(x,y,z)=>leaves(x,y+1,z,R(1.5,3),R(1.2,2.2),M.oakL,M.oakL2,.2),
+'Fern':(x,y,z)=>{for(const[a,b,h]of[[0,0,2],[1,0,1],[-1,0,1],[0,1,1],[0,-1,1]])for(let i=1;i<=h;i++)air(x+a,y+i,z+b,M.fern)},
+'Giant mushroom':(x,y,z)=>{const h=R(7,18),r=R(4,9),m=rnd()<.5?M.shroomR:M.shroomB;limb([x,y,z],[x+R(-2,2),y+h,z+R(-2,2)],1.6,1,M.birchW,1);leaves(x,y+h+1,z,r,r*.35,m,m,0);if(m===M.shroomR)for(let i=0;i<12;i++)put(x+R(-r*.6,r*.6),y+h+1+r*.3,z+R(-r*.6,r*.6),M.flowW)},
+};
+// forest: species with weights, spacing between trunks, ground, undergrowth
+const F={
+'Old oak forest':{t:{'Grand oak':5,'Ancient split oak':1,'Fallen giant':1},gap:17,under:['Bush','Fern'],n:260},
+'Birch grove':{t:{'Tall birch':6,'Birch clump':2,'Fallen giant':.4},gap:8,under:['Fern','Bush'],n:200,flowers:[M.flowW,M.flowY]},
+'Redwood cathedral':{t:{'Giant redwood':6,'Tall spruce':2,'Fallen giant':1},gap:22,under:['Fern'],n:500,floor:M.podzol},
+'Snowy taiga':{t:{'Snowy spruce':8,'Dead snag':1,'Wind-bent pine':.5},gap:9,under:[],n:0,floor:M.snow},
+'Rainforest':{t:{'Kapok giant':2,'Vine tree':4,'Jungle palm':2,'Fallen giant':.5},gap:11,under:['Fern','Bush'],n:600},
+'Twisted dark forest':{t:{'Twisted dark oak':6,'Giant mushroom':1.2,'Dead snag':.6},gap:13,under:['Fern'],n:160,floor:M.podzol},
+'Savanna':{t:{'Umbrella acacia':5,'Baobab':1,'Dead snag':.5},gap:27,under:['Bush'],n:60,floor:M.dry},
+'Mangrove swamp':{t:{'Mangrove':8,'Vine tree':1},gap:12,under:[],n:0,floor:M.mud,water:.62},
+'Cherry valley':{t:{'Sprawling cherry':5,'Weeping cherry':2},gap:17,under:['Bush'],n:40,flowers:[M.pink,M.flowW]},
+'Willow wetland':{t:{'Weeping willow':6,'Dead snag':.5},gap:21,under:['Fern'],n:220,water:.4,flowers:[M.flowY,M.flowP]},
+'Autumn woods':{t:{'Autumn maple':7,'Tall birch':2,'Grand oak':1},gap:11,under:['Bush','Fern'],n:200},
+'Windswept slope':{t:{'Wind-bent pine':7,'Dead snag':2},gap:15,under:['Bush'],n:80,hills:26},
+'Mushroom wood':{t:{'Giant mushroom':7,'Twisted dark oak':1},gap:13,under:['Fern'],n:200,floor:M.moss},
+'Flower meadow':{t:{'Grand oak':1,'Birch clump':1},gap:42,under:['Bush'],n:40,flowers:[M.flowW,M.flowY,M.flowP,M.pink],many:4200},
+};
+let heightAt;
+function ground(o){const amp=o.hills??7,wl=o.water;
+  heightAt=(x,z)=>G+Math.round((noise(x/34,z/34)*.75+noise(x/12,z/12)*.25)*amp);
+  for(let z=0;z<N;z++)for(let x=0;x<N;x++){const h=heightAt(x,z),w=wl?G+Math.round(amp*wl):0;
+    for(let y=0;y<=h;y++)grid[idx(x,y,z)]=y===h?(o.floor===M.podzol&&noise(x/7,z/7)<.45?M.grass:o.floor??M.grass):y>h-3?M.dirt:M.stone;
+    for(let y=h+1;y<=w;y++)grid[idx(x,y,z)]=M.water}}
+const person=(x,z)=>{let y=H-1;while(y>0&&!get(x,y,z))y--;put(x,y+1,z,M.person);put(x,y+2,z,M.person)};
+function forest(f){ground(f);const names=Object.keys(f.t),total=names.reduce((s,n)=>s+f.t[n],0),placed=[];
+  for(let i=0;i<9000;i++){const x=6+rnd()*(N-12)|0,z=6+rnd()*(N-12)|0;if(placed.some(p=>(p[0]-x)**2+(p[1]-z)**2<f.gap**2))continue;placed.push([x,z]);
+    let k=rnd()*total,n=names[0];for(n of names){k-=f.t[n];if(k<=0)break}T[n](x,heightAt(x,z),z)}
+  for(let i=0;i<f.n;i++){const x=2+rnd()*(N-4)|0,z=2+rnd()*(N-4)|0;if(f.under.length)T[f.under[rnd()*f.under.length|0]](x,heightAt(x,z),z)}
+  if(f.flowers)for(let i=0;i<(f.many||900);i++){const x=rnd()*N|0,z=rnd()*N|0,y=heightAt(x,z);if(noise(x/13,z/13)>.45)air(x,y+1,z,f.flowers[noise(x/21,z/21)*f.flowers.length|0])}
+  person(N/2,N-5)}
+// showcase: several different trees of one species side by side, with a 2-block player
+function specimens(name){ground({hills:2,floor:name==='Snowy spruce'?M.snow:M.grass});
+  const big=['Giant redwood','Kapok giant'].includes(name),cols=big?[[42,80],[118,80]]:[[35,50],[80,50],[125,50],[57,108],[103,108]];
+  for(const[x,z]of cols){T[name](x,heightAt(x,z),z);person(x+(big?14:12),z+14)}}
+
+let SKY=[.6,.76,.92];
+const cv=document.createElement('canvas');document.body.appendChild(cv);
+const gl=cv.getContext('webgl2',{antialias:true});
+function sh(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s}
+const prog=gl.createProgram();
+gl.attachShader(prog,sh(gl.VERTEX_SHADER,`#version 300 es
+layout(location=0) in vec3 p;layout(location=1) in vec3 c;uniform mat4 m;out vec3 col;out float d;
+void main(){col=c;gl_Position=m*vec4(p,1.);d=gl_Position.w;}`));
+gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,`#version 300 es
+precision highp float;in vec3 col;in float d;uniform float al;uniform vec3 sky;out vec4 o;
+void main(){o=vec4(mix(col,sky,clamp((d-330.)/500.,0.,1.)),al);}`));
+gl.linkProgram(prog);gl.useProgram(prog);
+const um=gl.getUniformLocation(prog,'m'),ua=gl.getUniformLocation(prog,'al'),us=gl.getUniformLocation(prog,'sky');
+let meshes=[];
+let yaw=.6,pitch=.42,dist=230,tx=0,ty=20,tz=0,drag=null;
+cv.onpointerdown=e=>{drag=[e.clientX,e.clientY,e.button];cv.setPointerCapture(e.pointerId)};
+cv.onpointerup=()=>drag=null;
+cv.oncontextmenu=e=>e.preventDefault();
+cv.onpointermove=e=>{if(!drag)return;const dx=e.clientX-drag[0],dy=e.clientY-drag[1];drag[0]=e.clientX;drag[1]=e.clientY;
+  if(drag[2]===2){const k=dist/800;tx-=Math.cos(yaw)*dx*k;tz+=Math.sin(yaw)*dx*k;ty+=dy*k}
+  else{yaw-=dx*.006;pitch=Math.max(-.2,Math.min(1.5,pitch+dy*.006))}};
+cv.onwheel=e=>{e.preventDefault();dist=Math.max(30,Math.min(900,dist*(e.deltaY>0?1.1:.9)))};
+function matrix(){
+  const ex=tx+dist*Math.cos(pitch)*Math.sin(yaw),ey=ty+dist*Math.sin(pitch),ez=tz+dist*Math.cos(pitch)*Math.cos(yaw);
+  let f=[tx-ex,ty-ey,tz-ez];const fl=Math.hypot(...f);f=f.map(v=>v/fl);
+  let r=[-f[2],0,f[0]];const rl=Math.hypot(...r);r=r.map(v=>v/rl);
+  const u=[r[1]*f[2]-r[2]*f[1],r[2]*f[0]-r[0]*f[2],r[0]*f[1]-r[1]*f[0]];
+  const dot=a=>a[0]*ex+a[1]*ey+a[2]*ez;
+  const t=1/Math.tan(.48),asp=cv.width/cv.height,n=1,F=2000,A=(F+n)/(n-F),Bz=2*F*n/(n-F);
+  const rows=[[...r.map(v=>v*t/asp),-dot(r)*t/asp],[...u.map(v=>v*t),-dot(u)*t],[...f.map(v=>-v*A),dot(f)*A+Bz],[...f,-dot(f)]];
+  for(let j=0;j<4;j++)rows[0][j]+=Math.min(.5,320/innerWidth)*rows[3][j];
+  const out=new Float32Array(16);for(let i=0;i<4;i++)for(let j=0;j<4;j++)out[j*4+i]=rows[i][j];return out;
+}
+function frame(){
+  const k=Math.min(devicePixelRatio,2),w=innerWidth*k|0,h=innerHeight*k|0;
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;cv.style.width='100vw';cv.style.height='100vh'}
+  gl.viewport(0,0,w,h);gl.clearColor(...SKY,1);gl.uniform3fv(us,SKY);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);
+  gl.uniformMatrix4fv(um,false,matrix());
+  for(const m of meshes){
+    if(m.al<1){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false)}
+    gl.uniform1f(ua,m.al);gl.bindVertexArray(m.vao);gl.drawElements(gl.TRIANGLES,m.n,gl.UNSIGNED_INT,0);
+    gl.disable(gl.BLEND);gl.depthMask(true);
+  }
+  requestAnimationFrame(frame);
+}
+
+
+const FACES=[[1,0,0,.8],[-1,0,0,.62],[0,1,0,1],[0,-1,0,.45],[0,0,1,.72],[0,0,-1,.68]];
+const CORN=[[[1,0,0],[1,1,0],[1,1,1],[1,0,1]],[[0,0,1],[0,1,1],[0,1,0],[0,0,0]],[[0,1,1],[1,1,1],[1,1,0],[0,1,0]],[[0,0,0],[1,0,0],[1,0,1],[0,0,1]],[[1,0,1],[1,1,1],[0,1,1],[0,0,1]],[[0,0,0],[0,1,0],[1,1,0],[1,0,0]]];
+const SUN=[.62,.66,.42].map(v=>v/Math.hypot(.62,.66,.42));
+function lit(x,y,z){for(let t=1;t<90;t+=1.2){const X=x+SUN[0]*t|0,Y=y+SUN[1]*t|0,Z=z+SUN[2]*t|0;if(!inb(X,Y,Z))return 1;const v=grid[idx(X,Y,Z)];if(v&&v!==M.water)return 0}return 1}
+function mesh(){
+  for(const m of meshes){gl.deleteVertexArray(m.vao);m.bufs.forEach(b=>gl.deleteBuffer(b))}meshes=[];
+  const solid={p:[],c:[],i:[]},water={p:[],c:[],i:[]};
+  for(let y=0;y<H;y++)for(let z=0;z<N;z++)for(let x=0;x<N;x++){const v=grid[idx(x,y,z)];if(!v)continue;
+    for(let f=0;f<6;f++){const[dx,dy,dz]=FACES[f],X=x+dx,Y=y+dy,Z=z+dz;if(Y<0)continue;const n=get(X,Y,Z);
+      if(n&&!(n===M.water&&v!==M.water))continue;
+      const o=v===M.water?water:solid,b=o.p.length/3,sun=Math.max(0,dx*SUN[0]+dy*SUN[1]+dz*SUN[2]),vis=sun>0?lit(X+.5,Y+.5,Z+.5):0;
+      const k=(.44+.16*dy+.66*sun*(.35+.65*vis))*(.9+.2*hash(x*31+y,z*17+y))/255,h=COL[v];
+      for(const c of CORN[f]){o.p.push(x+c[0]-N/2,y+c[1],z+c[2]-N/2);o.c.push(Math.min(1,(h>>16)*k),Math.min(1,(h>>8&255)*k),Math.min(1,(h&255)*k))}
+      o.i.push(b,b+1,b+2,b,b+2,b+3)}}
+  for(const[o,al]of[[solid,1],[water,.7]]){
+    const vao=gl.createVertexArray();gl.bindVertexArray(vao);
+    const buf=(target,data)=>{const b=gl.createBuffer();gl.bindBuffer(target,b);gl.bufferData(target,data,gl.STATIC_DRAW);return b};
+    const bufs=[];
+    [o.p,o.c].forEach((d,i)=>{bufs.push(buf(gl.ARRAY_BUFFER,new Float32Array(d)));gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,0,0)});
+    bufs.push(buf(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(o.i)));
+    meshes.push({vao,bufs,n:o.i.length,al});
+  }
+}
+
+const $=id=>document.getElementById(id);
+let mode='forest',current=Object.keys(F)[0];
+function build(){$('info').textContent='Growing…';setTimeout(()=>{grid.fill(0);rnd=mulberry(seed);mode==='forest'?forest(F[current]):specimens(current);mesh();
+  $('info').innerHTML=`<b>${current}</b><br>${mode==='forest'?'160×160 blocks':'Several of the same tree, each different'}. 1 cube = 1 block; the red figure is a player.<br>Seed ${seed}`},30)}
+for(const[box,m,list]of[['forests','forest',F],['species','tree',T]])for(const n in list){const b=document.createElement('button');b.textContent=n;
+  b.onclick=()=>{mode=m;current=n;const big=['Giant redwood','Kapok giant'].includes(n);dist=m==='forest'?250:big?240:170;ty=big?30:14;document.querySelectorAll('button[data-n]').forEach(e=>e.className='');b.className='on';build()};b.dataset.n=n;$(box).appendChild(b)}
+$('seed').onclick=()=>{seed++;build()};
+build();requestAnimationFrame(frame);
+</script></body></html>
