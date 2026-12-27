@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spike Run ice track</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#9fc3df;font:13px system-ui,sans-serif;color:#e6edf3}
+  canvas{display:block}
+  .box{position:fixed;background:#101a28e6;border:1px solid #2c4058;border-radius:8px;padding:10px}
+  #ui{left:10px;top:10px;width:220px;max-height:calc(100vh - 40px);overflow:auto}
+  #ui h1{font-size:18px;margin:0 0 6px} #ui a{color:#7db8ff}
+  #ui button{background:#1c2b40;color:#e6edf3;border:1px solid #35507a;border-radius:5px;padding:4px 8px;margin:0 3px 3px 0;cursor:pointer}
+  #ui button.go{background:#1f6feb;border-color:#1f6feb;font-weight:700;font-size:15px;padding:7px 12px}
+  #ui p{margin:6px 0;color:#a9b8cb;line-height:1.45}
+  #map{right:10px;top:10px} #map canvas{height:min(470px,70vh)}
+  #hud{position:fixed;left:50%;top:14px;transform:translateX(-50%);font-weight:800;font-size:20px;text-shadow:0 2px 5px #000;pointer-events:none;white-space:nowrap}
+  @media(max-width:700px){#map{display:none}}
+</style>
+</head>
+<body>
+<div id="ui" class="box">
+  <h1>Spike Run</h1>
+  <p><a href="ice-roads.html">Ice Roads</a> · <a href="ice-roads-spikes.html">Spike Run</a> · <a href="ice-roads-drops.html">Big Drops</a></p>
+  <button class="go" id="drive">Drive it</button><button class="go" id="auto">Watch a run</button>
+  <p><b>W</b> go · <b>S</b> brake · <b>A / D</b> steer · <b>R</b> restart</p>
+  <div id="views"></div>
+  <p>Only static blocks: ice, blue ice, snow.</p>
+</div>
+<div id="map" class="box"><canvas id="mapc" width="200" height="470"></canvas></div>
+<div id="hud"></div>
+<script>
+const ID='spikes', W=384, D=900;
+
+// waypoints: [x, z, height, road half-width, section starting here]
+const TRACKS={
+ spikes:{
+  R:[[192,40,232,10,'Start'],[190,80,230,10],[182,110,225,13,'Spike forest'],[145,135,214,14],[120,175,204,14],[150,215,196,14],[205,228,188,13],
+   [255,240,182,10,'Big leap'],[285,275,176,10],[282,320,166,11],[260,350,160,14,'Twin lanes'],[215,368,154,18],[160,375,148,18],[120,398,142,14],
+   [100,440,134,13,'Snow drifts'],[115,485,126,14],[165,502,118,15],[220,510,112,13],[268,528,104,11,'Cascade'],[290,575,92,11],[268,620,80,11],
+   [225,640,74,8,'Needle bridge'],[180,648,70,8],[135,662,66,10],[105,695,60,12,'Spike gates'],[115,740,52,13],[160,765,46,13],[210,768,40,12],
+   [245,792,36,11,'Final leap'],[232,828,28,11],[200,850,22,11],[192,870,20,11],[192,892,20,11]],
+  feat:{'Spike forest':['forest'],'Big leap':['gap:.5:14:8'],'Twin lanes':['island','island2'],'Snow drifts':['snow','forest:thin'],
+   'Cascade':['stairs:7:4'],'Needle bridge':['bridge:.12:.88'],'Spike gates':['gates'],'Final leap':['gap:.4:16:10']}},
+ drops:{
+  R:[[92,40,232,10,'Start'],[94,80,230,10],[106,115,222,12,'Triple leap'],[140,150,210,12],[180,175,200,12],[225,190,190,12],[268,215,180,12],
+   [290,255,172,12],[278,298,166,19,'Spike slalom'],[232,320,160,20],[175,322,156,20],[125,335,152,20],[92,370,148,14],
+   [88,415,142,11,'Waterfall steps'],[112,455,130,11],[155,478,118,11],[205,482,106,11],[252,498,96,11],
+   [285,532,92,8,'Cliff bridge'],[280,578,88,8],[248,605,84,12],[200,615,80,15,'Spike field'],[150,625,74,17],[112,652,68,17],[98,692,62,15],
+   [115,732,58,12,'Mega drop'],[155,755,54,12],[200,765,50,12],[235,790,40,12],[232,828,30,12],[202,850,22,11,'Finish'],[192,870,20,11],[192,892,20,11]],
+  feat:{'Triple leap':['gap:.2:10:6','gap:.48:12:6','gap:.76:14:8'],'Spike slalom':['slalom'],'Waterfall steps':['stairs:9:5'],
+   'Cliff bridge':['bridge:.15:.8'],'Spike field':['forest','snow'],'Mega drop':['gap:.5:18:14']}}
+};
+const TRACK=TRACKS[ID];
+
+// ---------- renderer ----------
+const canvas=document.createElement('canvas');document.body.appendChild(canvas);
+const gl=canvas.getContext('webgl2',{antialias:true});
+function shader(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);
+  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s}
+const prog=gl.createProgram();
+gl.attachShader(prog,shader(gl.VERTEX_SHADER,`#version 300 es
+layout(location=0) in vec3 p; layout(location=1) in vec3 c; uniform mat4 m; uniform mat3 rot; uniform vec3 off; out vec3 col; out float depth;
+void main(){col=c;gl_Position=m*vec4(rot*p+off,1.);depth=gl_Position.w;}`));
+gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,`#version 300 es
+precision highp float; in vec3 col; in float depth; out vec4 o;
+void main(){float f=clamp((depth-500.)/1500.,0.,1.);o=vec4(mix(col,vec3(.624,.765,.875),f),1.);}`));
+gl.linkProgram(prog);gl.useProgram(prog);gl.enable(gl.DEPTH_TEST);gl.clearColor(.624,.765,.875,1);
+const U=n=>gl.getUniformLocation(prog,n), uM=U('m'), uR=U('rot'), uO=U('off');
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]], dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const norm=a=>{const l=Math.hypot(...a)||1;return[a[0]/l,a[1]/l,a[2]/l]};
+function matrix(eye,at,fov){
+  const z=norm(sub(eye,at)),x=norm(cross([0,1,0],z)),y=cross(z,x),n=.5,far=4000;
+  const f=1/Math.tan(fov/2),a=canvas.width/canvas.height,A=(far+n)/(n-far),B=2*far*n/(n-far);
+  return new Float32Array([f/a*x[0],f*y[0],A*z[0],-z[0], f/a*x[1],f*y[1],A*z[1],-z[1], f/a*x[2],f*y[2],A*z[2],-z[2],
+    -f/a*dot(x,eye),-f*dot(y,eye),-A*dot(z,eye)+B,dot(z,eye)]);
+}
+function resize(){const r=Math.min(devicePixelRatio,2);canvas.width=innerWidth*r;canvas.height=innerHeight*r;
+  canvas.style.width=innerWidth+'px';canvas.style.height=innerHeight+'px';gl.viewport(0,0,canvas.width,canvas.height)}
+resize();addEventListener('resize',resize);
+
+// ---------- helpers ----------
+const hash=(x,z)=>{let h=Math.imul(x|0,374761393)^Math.imul(z|0,668265263)^1234567;h=Math.imul(h^h>>>13,1274126177);return((h^h>>>16)>>>0)/4294967296};
+let seed=7;const rnd=()=>{seed=(Math.imul(seed,48271)>>>0)%2147483647;return seed/2147483647};
+const smooth=t=>t<=0?0:t>=1?1:t*t*(3-2*t), lerp=(a,b,t)=>a+(b-a)*t, clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+function noise(x,z){const xi=Math.floor(x),zi=Math.floor(z),u=smooth(x-xi),v=smooth(z-zi);
+  return lerp(lerp(hash(xi,zi),hash(xi+1,zi),u),lerp(hash(xi,zi+1),hash(xi+1,zi+1),u),v)}
+const fbm=(x,z)=>noise(x/64,z/64)*.55+noise(x/23,z/23)*.3+noise(x/8,z/8)*.15;
+const C={snow:0xf3f8ff,powder:0xe0ebf7,ice:0xa9cdf7,packed:0x86b4ef,blue:0x4a82dc,stone:0x747b86,dark:0x555c68,wood:0x5a4128,leaf:0x2f5247,
+  black:0x22252c,white:0xffffff,red:0xd8403a,green:0x35a852,water:0x17406e,drift:0xffffff,plank:0xa57c4d,lamp:0xffd56b};
+let pos=[],col=[];
+function quad(a,b,c,d,color,l){const r=(color>>16&255)/255*l,g=(color>>8&255)/255*l,bl=(color&255)/255*l;
+  for(const v of [a,b,c,a,c,d]){pos.push(v[0],v[1],v[2]);col.push(r,g,bl)}}
+function box(x,y,z,c,w=1,h=1,d=1){const j=.94+hash(x*3+y*31,z*3)*.09,X=x+w,Y=y+h,Z=z+d;
+  quad([x,Y,z],[x,Y,Z],[X,Y,Z],[X,Y,z],c,j);quad([x,y,z],[X,y,z],[X,y,Z],[x,y,Z],c,.5*j);
+  quad([X,y,Z],[X,y,z],[X,Y,z],[X,Y,Z],c,.78*j);quad([x,y,z],[x,y,Z],[x,Y,Z],[x,Y,z],c,.7*j);
+  quad([x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z],c,.86*j);quad([X,y,z],[x,y,z],[x,Y,z],[X,Y,z],c,.64*j)}
+function upload(){const vao=gl.createVertexArray();gl.bindVertexArray(vao);
+  [pos,col].forEach((data,slot)=>{gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(slot);gl.vertexAttribPointer(slot,3,gl.FLOAT,false,0,0)});
+  const m={vao,count:pos.length/3};pos=[];col=[];return m}
+
+// ---------- race line: smooth curve through the waypoints, then roughened ----------
+function spline(P){const out=[],k=(a,b)=>Math.sqrt(Math.hypot(b[0]-a[0],b[1]-a[1]))||1e-3;
+  const mix=(a,b,ta,tb,t)=>[((tb-t)*a[0]+(t-ta)*b[0])/(tb-ta),((tb-t)*a[1]+(t-ta)*b[1])/(tb-ta)];
+  for(let i=0;i<P.length-1;i++){const p1=P[i],p2=P[i+1],p0=P[i-1]||[2*p1[0]-p2[0],2*p1[1]-p2[1]],p3=P[i+2]||[2*p2[0]-p1[0],2*p2[1]-p1[1]];
+    const t1=k(p0,p1),t2=t1+k(p1,p2),t3=t2+k(p2,p3),n=Math.ceil(Math.hypot(p2[0]-p1[0],p2[1]-p1[1])*1.12);
+    for(let s=0;s<n;s++){const u=s/n,t=t1+(t2-t1)*u,a=mix(p0,p1,0,t1,t),b=mix(p1,p2,t1,t2,t),c=mix(p2,p3,t2,t3,t),q=mix(mix(a,b,0,t2,t),mix(b,c,t1,t3,t),t1,t2,t);
+      out.push({x:q[0],z:q[1],raw:lerp(p1[2],p2[2],u),w:lerp(p1[3],p2[3],u),seg:i,u})}}
+  return out}
+const raw=spline(TRACK.R), N=raw.length-1, sections=[];
+raw.forEach((q,i)=>{if(q.u===0&&TRACK.R[q.seg][4])sections.push({name:TRACK.R[q.seg][4],i})});
+sections.forEach((s,n)=>s.end=n+1<sections.length?sections[n+1].i:N);
+const path=raw.map((q,i)=>{const a=raw[Math.max(0,i-4)],b=raw[Math.min(N,i+4)],l=Math.hypot(b.x-a.x,b.z-a.z)||1;
+  const calm=Math.min(1,i/60,(N-i)/60), w=((noise(i/31,3)-.5)*12+(noise(i/11,8)-.5)*3)*calm;
+  return{x:q.x-(b.z-a.z)/l*w,z:q.z+(b.x-a.x)/l*w,raw:q.raw,hw:q.w+(noise(i/24,77)-.5)*4*calm}});
+let low=999;
+path.forEach((p,i)=>{let s=0,c=0;for(let k=-7;k<=7;k++){s+=path[clamp(i+k,0,N)].raw;c++}low=Math.min(low,s/c);p.y=Math.round(low)});
+
+// features that change the road itself: jumps, steps, bridges
+const gaps=[];
+for(const sec of sections)for(const f of TRACK.feat[sec.name]||[]){
+  const [kind,a,b,c]=f.split(':'), len=sec.end-sec.i;
+  if(kind==='gap'){const start=sec.i+Math.round(len*+a), gl_=+b, drop=+c, lip=path[start].y;
+    {const s=start-64,e=start+gl_+40,a0=[path[s].x,path[s].z],a1=[path[e].x,path[e].z];   // jumps are straight: run-up, gap, landing
+      for(let i=s-24;i<=e+24;i++){const t=(i-s)/(e-s),w=i<s?smooth((i-s+24)/24):i>e?smooth((e+24-i)/24):1,q=path[i];
+        q.x=lerp(q.x,a0[0]+(a1[0]-a0[0])*t,w);q.z=lerp(q.z,a0[1]+(a1[1]-a0[1])*t,w)}}
+    for(let i=start-24;i<start;i++){path[i].y=lip;path[i].fast=true;path[i].hw+=2}
+    for(let i=start;i<=N;i++)path[i].y=Math.min(path[i].y,lip-drop);
+    for(let i=start;i<start+gl_;i++)path[i].gap=true;
+    for(let i=start+gl_;i<start+gl_+26;i++){path[i].landing=true;path[i].hw+=5}
+    gaps.push({a:start,b:start+gl_,lip,drop})}
+  if(kind==='stairs'){const count=+a,step=+b;
+    for(let n=0;n<count;n++){const s=sec.i+Math.round(len*(n+.5)/(count+.5)),lip=path[s-1].y;
+      for(let i=s;i<=N;i++)path[i].y=Math.min(path[i].y,lip-step)}}
+  if(kind==='bridge'){const s=sec.i+Math.round(len*+a),e=sec.i+Math.round(len*+b);
+    for(let pass=0;pass<3;pass++){const was=path.map(p=>[p.x,p.z]);            // a bridge runs in one gentle curve
+      for(let i=s-30;i<e+30;i++){let x=0,z=0;for(let k=-16;k<=16;k++){x+=was[i+k][0];z+=was[i+k][1]}path[i].x=x/33;path[i].z=z/33}}
+    for(let i=s;i<e;i++){path[i].bridge=true;path[i].hw=4.6}
+    for(let k=1;k<=26;k++)for(const i of [s-k,e+k-1])path[i].hw=Math.min(path[i].hw,4.6+k*.35)}
+}
+path.forEach((p,i)=>{const a=path[Math.max(0,i-3)],b=path[Math.min(N,i+3)],l=Math.hypot(b.x-a.x,b.z-a.z)||1;
+  p.tx=(b.x-a.x)/l;p.tz=(b.z-a.z)/l;
+  const u=Math.atan2(b.z-p.z,b.x-p.x)-Math.atan2(p.z-a.z,p.x-a.x);p.turn=Math.atan2(Math.sin(u),Math.cos(u))});
+const startI=16, finishI=N-24;
+const at=(s,o=0)=>{const i=clamp(Math.floor(s),0,N-1),f=clamp(s-i,0,1),a=path[i],b=path[i+1],tx=lerp(a.tx,b.tx,f),tz=lerp(a.tz,b.tz,f);
+  return{x:lerp(a.x,b.x,f)-tz*o,y:lerp(a.y,b.y,f),z:lerp(a.z,b.z,f)+tx*o,tx,tz}};
+
+// ---------- road cells, ragged edges ----------
+const road=new Map(), dist=new Float32Array(W*D).fill(99), near=new Array(W*D), idx=new Int32Array(W*D);
+// a cell whose closest point of the race line is inside a jump gets no road at all
+const plain=new Float32Array(W*D).fill(1e9), inGap=new Uint8Array(W*D);
+path.forEach(p=>{for(let dz=-24;dz<=24;dz++)for(let dx=-24;dx<=24;dx++){
+  const x=Math.floor(p.x)+dx,z=Math.floor(p.z)+dz;if(x<0||z<0||x>=W||z>=D)continue;
+  const d=Math.hypot(x+.5-p.x,z+.5-p.z),k=z*W+x;if(d<plain[k]){plain[k]=d;inGap[k]=p.gap?1:0}}});
+path.forEach((p,i)=>{
+  for(let dz=-34;dz<=34;dz++)for(let dx=-34;dx<=34;dx++){
+    const x=Math.floor(p.x)+dx,z=Math.floor(p.z)+dz;if(x<0||z<0||x>=W||z>=D)continue;
+    const d=Math.hypot(x+.5-p.x,z+.5-p.z),k=z*W+x;
+    if(d-p.hw<dist[k]){dist[k]=d-p.hw;near[k]=p;idx[k]=i}
+    if(p.gap||inGap[k])continue;
+    const edge=p.hw+(p.bridge?0:(noise(x/7,z/7)-.5)*4);
+    if(d>edge)continue;
+    const e=road.get(k);if(!e||d<e.d)road.set(k,{y:p.y,d,p,i,edge})}});
+
+// ---------- terrain ----------
+const HZ=(()=>{const out=[];for(let z=0;z<=900;z+=50){let s=0,c=0;for(const p of path)if(Math.abs(p.z-z)<50){s+=p.y;c++}out.push(c?s/c-2:z<450?232:18)}return out})();
+const baseAt=z=>{const k=clamp(Math.floor(z/50),0,HZ.length-2);return lerp(HZ[k],HZ[k+1],z/50-k)};
+const H=new Int16Array(W*D), kind=new Uint8Array(W*D), roof=new Float32Array(W*D).fill(999), pit=new Float32Array(W*D).fill(999);
+path.forEach((p,i)=>{
+  const open=p.gap||p.bridge;
+  for(let dz=-30;dz<=30;dz++)for(let dx=-30;dx<=30;dx++){
+    const x=Math.floor(p.x)+dx,z=Math.floor(p.z)+dz;if(x<0||z<0||x>=W||z>=D)continue;
+    const e=Math.hypot(dx,dz)-p.hw,k=z*W+x;
+    if(!open){const lim=p.y+4+Math.max(0,e-2)*1.3;if(lim<roof[k])roof[k]=lim}
+    if(open){const v=p.y-24+Math.max(0,Math.hypot(dx,dz)-13)*2.4;if(v<pit[k])pit[k]=v}}});
+for(let z=0;z<D;z++)for(let x=0;x<W;x++){
+  const k=z*W+x,n=fbm(x,z),ax=Math.abs(x-192);
+  let h=baseAt(z)+(n-.5)*44+smooth((z-480)/260)*Math.pow(Math.max(0,ax-125)/70,1.5)*60;
+  if(z<56)h=Math.min(h,240-(56-z)*2.8+(noise(x/9,z/9)-.5)*24);
+  const d=dist[k],p=near[k];
+  if(p&&!p.gap&&!p.bridge&&!inGap[k]){
+    if(d<=2.6){h=p.y+2+(Math.abs(p.turn)>.06?2:0)+(noise(x/5,z/5)>.6?1:0);kind[k]=2}
+    else h=lerp(p.y+3,h,smooth((d-2.6)/22))}
+  h=Math.min(h,roof[k]);
+  if(pit[k]+noise(x/9,z/9)*9<h){h=pit[k]+noise(x/9,z/9)*9;kind[k]=0}
+  const e=road.get(k);if(e){h=e.y;kind[k]=1}
+  H[k]=Math.max(2,Math.round(h));
+}
+
+// ---------- road hazards: static vanilla blocks ----------
+const tops=new Int16Array(W*D);   // solid height including obstacles
+const floor=new Uint8Array(W*D);  // 1 snow (slow), 2 water (reset)
+tops.set(H);
+const spikes=[];
+function spike(cx,cz,r,h){
+  spikes.push({x:cx,z:cz,r});
+  for(let x=Math.floor(cx-r);x<=cx+r;x++)for(let z=Math.floor(cz-r);z<=cz+r;z++){
+    const e=road.get(z*W+x);if(!e)continue;
+    const d=Math.hypot(x+.5-cx,z+.5-cz);if(d>r)continue;
+    const th=Math.max(2,Math.round(h*(1-d/(r+.6))+hash(x,z)*2));
+    tops[z*W+x]=e.y+th;
+    box(x,e.y,z,hash(x,z)>.7?C.blue:hash(z,x)>.5?C.packed:C.ice,1,th,1)}}
+function disc(cx,cz,r,type){
+  for(let x=Math.floor(cx-r-1);x<=cx+r+1;x++)for(let z=Math.floor(cz-r-1);z<=cz+r+1;z++){
+    if(road.has(z*W+x)&&Math.hypot(x+.5-cx,z+.5-cz)<r+(noise(x/3,z/3)-.5)*2)floor[z*W+x]=type}}
+const safe=i=>{const p=path[i];return !p.gap&&!p.landing&&!p.bridge&&!path[Math.min(N,i+28)].gap};
+for(const sec of sections)for(const f of TRACK.feat[sec.name]||[]){
+  const [type,arg]=f.split(':'), a=sec.i+14, b=sec.end-10, len=b-a;
+  if(type==='forest')for(let i=a,n=0;i<b;i+=arg?19:10,n++){if(!safe(i))continue;
+    const p=path[i],o=(hash(n,i)-.5)*2*(p.hw-3),q=at(i,o);spike(q.x,q.z,1.4+hash(i,n)*(arg?.8:1.7),5+hash(n,3)*11)}
+  if(type==='island'||type==='island2'){const from=a+len*(type==='island'?.08:.6),to=a+len*(type==='island'?.48:.92);
+    for(let i=Math.round(from);i<to;i+=3){const t=(i-from)/(to-from),r=1.2+Math.sin(t*Math.PI)*4.2,q=at(i,Math.sin(t*5)*2);
+      if(safe(i))spike(q.x,q.z,r,5+hash(i,4)*12)}}
+  if(type==='gates')for(let i=a+10,n=0;i<b;i+=27,n++){const p=path[i],gap=(hash(n,8)-.5)*(p.hw*2-12);   // a wall of spikes with one opening
+    for(let o=-p.hw+1;o<p.hw;o+=3.2)if(Math.abs(o-gap)>6){const q=at(i,o);spike(q.x,q.z,1.7,4+hash(n,o|0)*8)}}
+  if(type==='snow')for(let i=a,n=0;i<b;i+=24,n++){if(!safe(i))continue;const q=at(i,(hash(n,i+1)-.5)*2*(path[i].hw-4));disc(q.x,q.z,3.5+hash(i,9)*2.5,1)}
+  if(type==='slalom')for(let i=a+6,n=0;i<b;i+=30,n++){const p=path[i],side=n%2?1:-1;   // spike walls reaching in from alternate sides
+    for(let o=p.hw-1.5;o>-3;o-=2.8){const q=at(i+(hash(n,o|0)-.5)*4,side*o);spike(q.x,q.z,1.8,5+hash(n,o+40|0)*9)}}
+}
+
+// ---------- draw the ground ----------
+const nb=[[1,0],[-1,0],[0,1],[0,-1]],shade=[.78,.68,.86,.62];
+for(let z=0;z<D;z++)for(let x=0;x<W;x++){
+  const k=z*W+x;
+  let h=H[k];const q=nb.map(([dx,dz])=>{const X=x+dx,Z=z+dz;return X<0||Z<0||X>=W||Z>=D?0:H[Z*W+X]});
+  const steep=Math.max(...q.map(v=>Math.abs(h-v)));
+  let c=steep>=4?C.stone:noise(x/13,z/13)>.72?C.powder:C.snow;
+  if(kind[k]===2)c=hash(x,z)>.7?C.ice:C.snow;
+  if(kind[k]===1){const e=road.get(k),p=e.p,i=e.i;
+    const lip=gaps.some(g=>i>=g.a-4&&i<g.a);
+    c=floor[k]===2?C.water:floor[k]===1?C.drift:lip?C.red:e.d>e.edge-1?C.ice:
+      Math.abs(i-startI)<2||Math.abs(i-finishI)<2?((x+z)&1?C.black:C.white):p.fast||p.bridge?C.blue:noise(x/9,z/14)>.64?C.blue:noise(x/5,z/5)>.66?C.ice:C.packed}
+  const y=floor[k]===2?h-.6:h;
+  quad([x,y,z],[x,y,z+1],[x+1,y,z+1],[x+1,y,z],c,.93+hash(x,z)*.09);
+  q.forEach((v,dir)=>{if(v>=h)return;const mid=Math.max(v,h-2);
+    const face=(y0,y1,cc)=>{const s=shade[dir];
+      if(dir===0)quad([x+1,y0,z+1],[x+1,y0,z],[x+1,y1,z],[x+1,y1,z+1],cc,s);
+      else if(dir===1)quad([x,y0,z],[x,y0,z+1],[x,y1,z+1],[x,y1,z],cc,s);
+      else if(dir===2)quad([x,y0,z+1],[x+1,y0,z+1],[x+1,y1,z+1],[x,y1,z+1],cc,s);
+      else quad([x+1,y0,z],[x,y0,z],[x,y1,z],[x+1,y1,z],cc,s)};
+    face(mid,h,kind[k]===1?C.ice:steep>=4?C.stone:C.powder);
+    if(mid>v)face(v,mid,hash(x>>2,z>>2)>.5?C.stone:C.dark)});
+}
+// packed ice pillars under the bridges
+path.forEach((p,i)=>{if(p.bridge&&i%30===12){const g=H[Math.floor(p.z)*W+Math.floor(p.x)];box(Math.floor(p.x)-1,g,Math.floor(p.z)-1,C.packed,3,p.y-1-g,3)}});
+// start and finish arches
+function gate(i,main){const p=path[i],r=Math.round(p.hw)+3;
+  for(let o=-r;o<=r;o++){const x=Math.round(p.x-p.tz*o),z=Math.round(p.z+p.tx*o);
+    if(Math.abs(o)===r)for(let y=0;y<13;y++)box(x,p.y+y,z,y&1?C.white:main);
+    else{box(x,p.y+10,z,o&1?C.black:C.white);box(x,p.y+11,z,main)}}}
+gate(startI,C.green);gate(finishI,C.red);
+// trees, and natural ice spikes beside the road
+for(let t=0;t<6000;t++){const x=4+Math.floor(rnd()*(W-8)),z=4+Math.floor(rnd()*(D-8)),k=z*W+x;
+  if(dist[k]<8||kind[k]===1||pit[k]<999||Math.abs(H[k]-H[k+1])>2)continue;
+  const h=H[k];
+  if(noise(x/40,z/40)<.42){if(t%14===0){const th=8+Math.floor(rnd()*22);for(let y=0;y<th;y+=3){const s=Math.max(1,Math.round((1-y/th)*4));box(x-(s>>1),h+y,z-(s>>1),rnd()>.7?C.blue:C.packed,s,3,s)}}continue}
+  const th=7+Math.floor(rnd()*11);box(x,h,z,C.wood,1,th,1);
+  for(let y=3;y<=th;y+=2){const r=Math.max(0,Math.round((th-y)/3.2+rnd()));box(x-r,h+y,z-r,C.leaf,r*2+1,1,r*2+1);const s=Math.max(0,r-1);box(x-s,h+y+1,z-s,C.snow,s*2+1,1,s*2+1)}
+  box(x,h+th,z,C.snow,1,2,1)}
+const world=upload();
+box(-1.4,0,-2,C.wood,2.8,.4,4);box(-1.8,.2,-2,C.plank,.4,1,4);box(1.4,.2,-2,C.plank,.4,1,4);box(-1.4,.2,2,C.plank,2.8,1,.4);box(-1.4,.2,-2.4,C.plank,2.8,1,.4);
+box(-.6,.4,-1,C.green,1.2,1.4,1);box(-.5,1.8,-1,0xe0ac82,1,1,1);
+const boatMesh=upload();
+
+// ---------- the racing line used by "Watch a run": cheapest way through the hazards ----------
+const OFF=17, cells=OFF*2+1;
+const cost=(i,o)=>{const p=path[i];if(p.gap||p.landing||(path[Math.min(N,i+10)].gap))return Math.abs(o)*3;
+  if(Math.abs(o)>p.hw-2.4)return 1e5;
+  const q=at(i,o);let c=Math.abs(o)*.02;
+  for(const [dx,dz] of [[0,0],[2.2,0],[-2.2,0],[0,2.2],[0,-2.2],[1.6,1.6],[-1.6,1.6],[1.6,-1.6],[-1.6,-1.6]]){const k=Math.floor(q.z+dz)*W+Math.floor(q.x+dx);
+    if(tops[k]>H[k])c+=1000;if(floor[k]===2)c+=600;if(floor[k]===1)c+=4;if(!road.has(k))c+=300}
+  return c};
+const line=new Float32Array(N+1);let blocked=0;
+{const best=[],from=[];
+  for(let i=0;i<=N;i++){best.push(new Float64Array(cells));from.push(new Int8Array(cells));
+    for(let j=0;j<cells;j++){const c=cost(i,j-OFF);let b=i?1e12:0,f=0;
+      if(i)for(let d=-1;d<=1;d++){const m=j+d;if(m<0||m>=cells)continue;const v=best[i-1][m]+Math.abs(d)*.3;if(v<b){b=v;f=d}}
+      best[i][j]=b+c;from[i][j]=f}}
+  let j=best[N].indexOf(Math.min(...best[N]));
+  for(let i=N;i>=0;i--){line[i]=j-OFF;if(cost(i,j-OFF)>=600&&!path[i].gap)blocked++;j+=from[i][j]}}
+
+// ---------- driving: plain boat physics on the block grid ----------
+const hud=document.getElementById('hud');
+let mode='look',me,clock=0,best=null,note='',noteT=0;const keys=new Set();
+const say=t=>{note=t;noteT=1.4};
+const cellAt=(x,z)=>Math.floor(z)*W+Math.floor(x);
+function spawn(s){const i=Math.floor(s),q=at(i,line[i]),n=at(i+6,line[Math.min(N,i+6)]),l=Math.hypot(n.x-q.x,n.z-q.z)||1;
+  Object.assign(me,{s:i,x:q.x,y:path[i].y,z:q.z,hx:(n.x-q.x)/l,hz:(n.z-q.z)/l,vx:0,vz:0,vy:0,air:false,check:i})}
+function reset(m){mode=m;clock=0;note='';me={done:false};spawn(6);say('GO')}
+function step(dt){
+  if(!me.done)clock+=dt;
+  const here=path[Math.floor(me.s)],k0=cellAt(me.x,me.z);
+  if(mode==='auto'){                       // glides along the cleared racing line
+    const speed=here.bridge?24:34;
+    me.s=Math.min(N-6,me.s+speed*dt);
+    const i=Math.floor(me.s),off=s=>{let v=0;for(let k=-3;k<=3;k++)v+=line[clamp(Math.floor(s)+k,0,N)];return v/7};
+    const p=at(me.s,off(me.s)),n=at(me.s+5,off(me.s+5)),l=Math.hypot(n.x-p.x,n.z-p.z)||1;
+    me.x=p.x;me.z=p.z;me.hx=(n.x-p.x)/l;me.hz=(n.z-p.z)/l;me.vx=me.hx*speed;me.vz=me.hz*speed;
+    const g=tops[cellAt(me.x,me.z)],fly=path[i].gap;
+    me.vy=me.y>path[i].y+.05||fly?me.vy-16*dt:0;
+    me.y=fly?me.y+me.vy*dt:Math.max(path[i].y,me.y+me.vy*dt);
+    if(!me.done&&me.s>=finishI){me.done=true;say('FINISH')}
+    if(me.s>=N-6){me.vx=me.vz=0}
+    return
+  }else{
+    const turn=((keys.has('a')||keys.has('arrowleft')?1:0)-(keys.has('d')||keys.has('arrowright')?1:0))*2.3*dt;
+    const c=Math.cos(turn),s=Math.sin(turn),hx=me.hx*c+me.hz*s,hz=me.hz*c-me.hx*s;me.hx=hx;me.hz=hz;
+    if(!me.air){
+      let along=me.vx*hx+me.vz*hz,sx=me.vx-hx*along,sz=me.vz-hz*along;
+      const snow=floor[k0]===1, top=snow?12:40;                       // vanilla speeds: ice 40 b/s, snow is slow
+      if(keys.has('w')||keys.has('arrowup'))along+=26*dt;
+      if(keys.has('s')||keys.has('arrowdown'))along=Math.max(-8,along-40*dt);
+      if(along>top)along=Math.max(top,along-(snow?60:4)*dt);
+      along-=along*.1*dt;const grip=Math.exp(-(snow?8:2.1)*dt);
+      me.vx=hx*along+sx*grip;me.vz=hz*along+sz*grip}
+  }
+  // move one axis at a time; a boat cannot climb a block
+  const solid=(x,z)=>tops[cellAt(x,z)]>me.y+1.05;       // one-block lips from the curve rounding are ignored
+  const nx=me.x+me.vx*dt,nz=me.z+me.vz*dt,bump=()=>{if(Math.hypot(me.vx,me.vz)>16)say('CRUNCH')};
+  if(solid(nx+Math.sign(me.vx)*.9,me.z)){bump();me.vx*=-.25}else me.x=nx;
+  if(solid(me.x,nz+Math.sign(me.vz)*.9)){bump();me.vz*=-.25}else me.z=nz;
+  // fall and land
+  const k=cellAt(me.x,me.z),ground=tops[k];
+  if(me.y>ground+.05){me.air=true;me.vy-=16*dt;me.y=Math.max(ground,me.y+me.vy*dt)}
+  if(me.y<=ground+.05){if(me.vy<-9)say('SPLASH DOWN');me.y=ground;me.vy=0;me.air=false}
+  // progress along the track
+  let bi=me.s,bd=1e9;
+  for(let i=Math.max(0,Math.floor(me.s)-8);i<=Math.min(N-1,Math.floor(me.s)+30);i++){const d=(path[i].x-me.x)**2+(path[i].z-me.z)**2;if(d<bd){bd=d;bi=i}}
+  me.s=bi;
+  const p=path[bi];
+  if(!me.air&&road.has(k)&&floor[k]!==2&&safe(bi)&&!gaps.some(g=>bi>g.a-90&&bi<g.b+10)&&bi>me.check+30)me.check=bi;
+  const sunk=floor[k]===2&&!me.air, lost=me.y<p.y-9&&!me.air;
+  if(sunk||lost||Math.sqrt(bd)>p.hw+14){say(sunk?'SPLASH! back you go':'FELL! back you go');spawn(me.check);me.fails=(me.fails||0)+1}
+  if(!me.done&&me.s>=finishI){me.done=true;if(mode==='drive'){best=best===null?clock:Math.min(best,clock);say(`FINISH ${clock.toFixed(1)} s`)}else say('FINISH')}
+  if(me.s>N-6){me.vx=me.vz=0}
+}
+
+// ---------- camera, views, input ----------
+const cam={target:[192,90,430],yaw:1.6,pitch:.7,dist:900};
+function aim(target,eye){const d=sub(eye,target);cam.target=target;cam.dist=Math.hypot(...d);cam.yaw=Math.atan2(d[0],d[2]);cam.pitch=Math.asin(d[1]/cam.dist)}
+let drag=null;
+canvas.oncontextmenu=e=>e.preventDefault();
+canvas.onpointerdown=e=>{drag={x:e.clientX,y:e.clientY,pan:e.button===2||e.shiftKey};canvas.setPointerCapture(e.pointerId)};
+canvas.onpointerup=canvas.onpointercancel=()=>drag=null;
+canvas.onpointermove=e=>{if(!drag||mode!=='look')return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;
+  if(drag.pan){const k=cam.dist*.0015,c=Math.cos(cam.yaw),s=Math.sin(cam.yaw);cam.target[0]-=(dx*c+dy*s)*k;cam.target[2]+=(dx*s-dy*c)*k}
+  else{cam.yaw-=dx*.006;cam.pitch=clamp(cam.pitch+dy*.006,.03,1.5)}};
+canvas.addEventListener('wheel',e=>{e.preventDefault();cam.dist=clamp(cam.dist*Math.exp(e.deltaY*.001),12,2200)},{passive:false});
+function view(name){mode='look';hud.textContent='';
+  if(name==='Whole track')aim([192,90,430],[820,640,760]);
+  else{const s=sections.find(s=>s.name===name),p=at((s.i+s.end)/2);aim([p.x,p.y,p.z],[p.x-p.tx*45+20,p.y+75,p.z-p.tz*45+15])}}
+for(const name of ['Whole track',...sections.map(s=>s.name)]){const b=document.createElement('button');b.textContent=name;b.onclick=()=>view(name);document.getElementById('views').appendChild(b)}
+document.getElementById('drive').onclick=e=>{e.target.blur();reset('drive')};
+document.getElementById('auto').onclick=e=>{e.target.blur();reset('auto')};
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();keys.add(k);if(k==='r'&&mode!=='look')reset(mode);if(k.startsWith('arrow'))e.preventDefault()});
+addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
+addEventListener('blur',()=>keys.clear());
+const mapBase=document.createElement('canvas');mapBase.width=200;mapBase.height=470;
+{const m=mapBase.getContext('2d'),sx=200/W,sy=470/D;
+  for(let z=0;z<D;z+=2)for(let x=0;x<W;x+=2){const k=z*W+x,v=Math.min(245,80+H[k]*.65);m.fillStyle=kind[k]===1?'#1158c7':`rgb(${v|0},${v+8|0},${Math.min(255,v+22)|0})`;m.fillRect(x*sx,z*sy,2*sx+.7,2*sy+.7)}
+  m.font='bold 11px system-ui';
+  for(const [i,c,t] of [[startI,'#1a7f37','START'],[finishI,'#c8332f','FINISH']]){const p=path[i];m.fillStyle=c;m.fillText(t,p.x*sx+10,p.z*sy+4);m.beginPath();m.arc(p.x*sx,p.z*sy,5,0,7);m.fill()}}
+
+const I=new Float32Array([1,0,0,0,1,0,0,0,1]);
+let then=performance.now(),eyeY=0;
+function draw(mesh,rot,x,y,z){gl.bindVertexArray(mesh.vao);gl.uniformMatrix3fv(uR,false,rot);gl.uniform3f(uO,x,y,z);gl.drawArrays(gl.TRIANGLES,0,mesh.count)}
+function frame(now){
+  const dt=clamp((now-then)/1000,0,.05);then=now;
+  let eye=[cam.target[0]+Math.sin(cam.yaw)*Math.cos(cam.pitch)*cam.dist,cam.target[1]+Math.sin(cam.pitch)*cam.dist,cam.target[2]+Math.cos(cam.yaw)*Math.cos(cam.pitch)*cam.dist],look=cam.target,fov=Math.PI/3;
+  const m=document.getElementById('mapc').getContext('2d');m.drawImage(mapBase,0,0);
+  if(mode!=='look'){
+    for(let n=0;n<3;n++)step(dt/3);
+    const speed=Math.hypot(me.vx,me.vz),want=me.y+8;
+    eyeY=Math.abs(eyeY-want)>30?want:lerp(eyeY,want,Math.min(1,dt*6));
+    eye=[me.x-me.hx*13,eyeY,me.z-me.hz*13];look=[me.x+me.hx*9,me.y+1.5,me.z+me.hz*9];fov=Math.PI*(.37+Math.min(speed,45)/500);
+    const s=[...sections].reverse().find(s=>s.i<=me.s);
+    noteT-=dt;
+    hud.textContent=`${s?s.name:'Start'} · ${clock.toFixed(1)} s · ${Math.round(speed)} b/s${best===null?'':' · best '+best.toFixed(1)+' s'}${noteT>0?' · '+note:''}`;
+    m.fillStyle='#ffd56b';m.beginPath();m.arc(me.x*200/W,me.z*470/D,5,0,7);m.fill();
+  }
+  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  gl.uniformMatrix4fv(uM,false,matrix(eye,look,fov));
+  draw(world,I,0,0,0);
+  if(mode!=='look')draw(boatMesh,new Float32Array([me.hz,0,-me.hx,0,1,0,me.hx,0,me.hz]),me.x,me.y+.1,me.z);
+  requestAnimationFrame(frame);
+}
+view('Whole track');
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

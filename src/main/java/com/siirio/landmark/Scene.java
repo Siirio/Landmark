@@ -27,11 +27,18 @@ final class Scene {
             try (InputStream in = open("index.json")) {
                 JsonObject json = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
                 return new Index(list(json, "overworld"), list(json, "cave"), list(json, "nether"), list(json, "end"),
-                        json.get("arena").getAsString(), json.getAsJsonObject("biomes").entrySet().stream()
-                        .collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey, e -> e.getValue().getAsString())));
+                        json.get("arena").getAsString(), biomes(json.getAsJsonObject("biomes")));
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
             }
+        }
+
+        /** Each scene's biome, and the ice roads', which are baked apart from the scenes. */
+        private static Map<String, String> biomes(JsonObject json) {
+            Map<String, String> out = new java.util.HashMap<>();
+            json.entrySet().forEach(e -> out.put(e.getKey(), e.getValue().getAsString()));
+            out.put(IceRoads.BIOME, IceRoads.BIOME);
+            return Map.copyOf(out);
         }
 
         private static List<String> list(JsonObject json, String key) {

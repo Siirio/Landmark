@@ -4,6 +4,7 @@
    "id": "landmark:glacier",
    "required": false
   },
+  "landmark:ice_roads",
   "landmark:frost_barrens",
   "landmark:silver_tundra",
   "landmark:frosted_silver_forest",

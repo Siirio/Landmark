@@ -58,6 +58,7 @@ final class Landforms {
 
     static void clear() {
         PLACED.clear();
+        IceRoads.clear();
     }
 
     private static Placement placement(long seed, int x, int z, Terrain.Climates climates) {
@@ -189,6 +190,7 @@ final class Landforms {
 
     /** True on and just beside a landmark, so no natural tree reaches into it. */
     static boolean inLandform(long seed, int x, int z, Terrain.Climates climates) {
+        if (IceRoads.inside(seed, x, z, 8, climates)) return true;
         Placement placed = placement(seed, x, z, climates);
         return placed.site() != null && Footprint.of(placed.site().id()).distance(placed.sceneX(x, z), placed.sceneZ(x, z)) <= 8;
     }
@@ -203,12 +205,15 @@ final class Landforms {
 
     /** The lowest world height the scene owns at x,z, or MAX_VALUE on natural land. */
     static int floor(long seed, int x, int z, Terrain.Climates climates) {
+        int ice = IceRoads.floor(seed, x, z, climates);
+        if (ice != Integer.MAX_VALUE) return ice;
         Placement placed = placement(seed, x, z, climates);
         return covers(seed, placed, x, z) ? SCENE_Y + placed.lift() : Integer.MAX_VALUE;
     }
 
     /** The preview biome of the landform owning x,z, or null on natural land. */
     static String biome(long seed, int x, int z, Terrain.Climates climates) {
+        if (IceRoads.inside(seed, x, z, 0, climates)) return IceRoads.BIOME;
         Placement placed = placement(seed, x, z, climates);
         return covers(seed, placed, x, z) ? Scene.INDEX.biomes().get(placed.site().id()) : null;
     }
@@ -243,6 +248,7 @@ final class Landforms {
     }
 
     static void fill(long seed, Terrain.Column column, int x, int z, Terrain.Climates climates, Terrain.Scratch scratch) {
+        if (IceRoads.fill(seed, column, x, z, climates)) return;
         Placement placed = placement(seed, x, z, climates);
         if (placed == EMPTY || !placed.within(x, z, 0)
                 || !Scene.get(placed.site().id()).has(placed.sceneX(x, z), placed.sceneZ(x, z))) {

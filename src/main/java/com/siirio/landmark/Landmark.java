@@ -17,6 +17,7 @@ import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.event.lifecycle.InterModEnqueueEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
@@ -55,6 +56,7 @@ public final class Landmark {
         Saplings.register(bus, BLOCKS, ITEMS);
         BLOCKS.register(bus);
         ITEMS.register(bus);
+        bus.addListener((InterModEnqueueEvent event) -> TreeChopShapes.send(BarkBlocks.all()));
         MinecraftForge.EVENT_BUS.addListener((RegisterCommandsEvent event) -> LocateLandmark.register(event.getDispatcher()));
         MinecraftForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> {
             Terrain.clear();

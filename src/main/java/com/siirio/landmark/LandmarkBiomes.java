@@ -114,6 +114,19 @@ public final class LandmarkBiomes {
             }
         }
 
+        Holder<Biome> ice = holder(biomes, IceRoads.BIOME);
+        if (wanted.test(ice)) {
+            int[] at = IceRoads.nearest(seed, null, from.getX(), from.getZ(), function);
+            if (at != null) {
+                BlockPos centre = new BlockPos(at[0], 0, at[1]);
+                double d = across(centre, from);
+                if (d < distance) {
+                    distance = d;
+                    found = Pair.of(centre.atY(Columns.ground(random, at[0], at[1]) + 2), ice);
+                }
+            }
+        }
+
         boolean variants = false;
         for (ResourceKey<Biome> key : Variants.keys()) variants |= wanted.test(biomes.getHolderOrThrow(key));
         if (!variants && !replaced) return found;
@@ -154,7 +167,8 @@ public final class LandmarkBiomes {
         TerrainFunction function = TerrainFunction.of(level.getChunkSource().randomState().router());
         if (function == null) return java.util.stream.Stream.empty();
         java.util.List<String> ids = switch (function.dim) {
-            case OVERWORLD -> java.util.stream.Stream.concat(Scene.INDEX.overworld().stream(), Scene.INDEX.cave().stream()).toList();
+            case OVERWORLD -> java.util.stream.Stream.of(Scene.INDEX.overworld(), Scene.INDEX.cave(), IceRoads.TRACKS)
+                    .flatMap(java.util.List::stream).toList();
             case NETHER -> Scene.INDEX.nether();
             case END -> Scene.INDEX.end();
         };
@@ -189,6 +203,10 @@ public final class LandmarkBiomes {
         }
         if (Scene.INDEX.cave().stream().anyMatch(id -> landmarkName(id).equals(name))) {
             return inside(function, random, CaveScenes.nearest(seed, name, from.getX(), from.getZ(), function));
+        }
+        if (IceRoads.TRACKS.contains(name)) {
+            int[] at = IceRoads.nearest(seed, name, from.getX(), from.getZ(), function);
+            return at == null ? null : new BlockPos(at[0], Columns.ground(random, at[0], at[1]) + 2, at[1]);
         }
         int cell = Landforms.CELL;
         List<String> scenes = Scene.INDEX.overworld().stream().filter(id -> landmarkName(id).equals(name)).toList();

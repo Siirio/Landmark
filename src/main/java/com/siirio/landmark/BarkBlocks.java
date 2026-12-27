@@ -52,6 +52,10 @@ final class BarkBlocks {
         }
     }
 
+    static java.util.List<Block> all() {
+        return ALL.values().stream().map(RegistryObject::get).toList();
+    }
+
     private static void add(DeferredRegister<Block> blocks, String name, java.util.function.Supplier<Block> block) {
         ALL.put(name, blocks.register(name, block));
     }

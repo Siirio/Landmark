@@ -27,6 +27,11 @@ The mod icon is `src/main/resources/icon.png`.
 - Height queries are answered from the block column (`BaseHeightMixin`), without building a noise chunk
 - In its config set `streamBiomeBlacklist` to include `landmark:*`, so no lake or stream source cuts into a landform; streams from outside still run through. New worlds only
 
+## Ice roads
+
+- Three boat race tracks (384x900, summit to finish line): `ice_roads`, `spike_run`, `big_drops`. `design/ice/*.html` are the approved previews; `bake/ice.mjs` writes their blocks and `IceRoads` pastes them
+- At most one track per 4096-block region, only where the whole rectangle is cold inland country; the land within 160 blocks bends to meet it
+
 ## Finding places
 
 - `/locate biome landmark:<name>` finds the nearest landform with that biome

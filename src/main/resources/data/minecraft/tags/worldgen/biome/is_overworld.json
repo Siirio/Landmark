@@ -44,6 +44,7 @@
    "id": "landmark:mineral_terraces",
    "required": false
   },
+  "landmark:ice_roads",
   "landmark:lavender_fields",
   "landmark:golden_steppe",
   "landmark:wildflower_downs",

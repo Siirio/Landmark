@@ -187,3 +187,4 @@ run(writeFileSync, deflateSync, out, biomeOut, name => readFileSync(new URL('../
 
 // climate biomes, after the rmSync above so both kinds of biome end up in the same folder
 await import('./biomes.mjs');
+await import('./ice.mjs');

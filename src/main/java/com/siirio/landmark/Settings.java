@@ -28,6 +28,7 @@ final class Settings {
         builder.pop().push("landmarks");
         Scene.INDEX.overworld().stream().map(Settings::name).distinct().sorted()
                 .forEach(name -> LANDMARKS.put(name, builder.define(name, true)));
+        LANDMARKS.put(IceRoads.BIOME, builder.define(IceRoads.BIOME, true));
         builder.pop().push("biomes");
         try (InputStream in = Settings.class.getResourceAsStream("/data/landmark/variants.json")) {
             for (var element : JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonArray()) {

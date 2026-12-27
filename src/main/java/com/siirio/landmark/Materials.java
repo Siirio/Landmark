@@ -69,6 +69,14 @@ final class Materials {
             t[108 + i] = stair(Blocks.ANDESITE_STAIRS, i);
         }
         t[116] = Blocks.DIORITE_SLAB.defaultBlockState();
+        // the ice roads' own blocks: ids as bake/ice.mjs writes them
+        t[117] = Blocks.BLUE_ICE.defaultBlockState();
+        t[118] = Blocks.ICE.defaultBlockState();
+        t[119] = Blocks.BLACK_CONCRETE.defaultBlockState();
+        t[120] = Blocks.WHITE_CONCRETE.defaultBlockState();
+        t[121] = Blocks.GREEN_CONCRETE.defaultBlockState();
+        t[122] = Blocks.SPRUCE_LOG.defaultBlockState();
+        t[123] = leaves(Blocks.SPRUCE_LEAVES);
         return t;
     }
 }

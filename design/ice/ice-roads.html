@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ice Roads biome preview</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#9fc3df;font:13px system-ui,sans-serif;color:#e6edf3}
+  canvas{display:block}
+  .box{position:fixed;background:#101a28e6;border:1px solid #2c4058;border-radius:8px;padding:10px}
+  #ui{left:10px;top:10px;width:230px;max-height:calc(100vh - 160px);overflow:auto}
+  #ui a{color:#7db8ff}
+  #ui h1{font-size:18px;margin:0 0 6px}
+  #ui button{background:#1c2b40;color:#e6edf3;border:1px solid #35507a;border-radius:5px;padding:4px 8px;margin:0 3px 3px 0;cursor:pointer}
+  #ui button.on{background:#1f6feb;border-color:#1f6feb}
+  #ui p{margin:6px 0;color:#a9b8cb;line-height:1.45}
+  #ui input{width:100%}
+  #prof{left:10px;bottom:10px;width:400px;max-width:calc(100vw - 42px)}
+  #map{right:10px;top:10px}
+  #map canvas{height:min(520px,70vh)}
+  #hud{position:fixed;left:50%;top:14px;transform:translateX(-50%);font-weight:700;font-size:20px;text-shadow:0 2px 4px #000;pointer-events:none;white-space:nowrap}
+  @media(max-width:700px){#map,#prof{display:none}}
+</style>
+</head>
+<body>
+<div id="ui" class="box">
+  <h1>Ice Roads</h1>
+  <p><a href="ice-roads.html">Ice Roads</a> · <a href="ice-roads-spikes.html">Spike Run</a> · <a href="ice-roads-drops.html">Big Drops</a></p>
+  <div id="stats"></div>
+  <div id="views"></div>
+  <label>Ride speed <input id="speed" type="range" min="10" max="73" value="34"></label>
+  <p>Drag: rotate. Wheel: zoom. Right drag: move.<br>Dark blue = blue ice (fast).</p>
+</div>
+<div id="map" class="box"><canvas id="mapc" width="200" height="470"></canvas></div>
+<div id="prof" class="box"><canvas id="profc" width="400" height="90" style="width:100%"></canvas></div>
+<div id="hud"></div>
+<script>
+const W=384, D=900;
+
+// ---------- the three variations ----------
+const VAR_ID='A';
+const pts=list=>list.map(p=>p.slice());
+function spiralRoute(R,cx,cz){
+  for(let a=-135,i=0;a>=-990;a-=45,i++){const r=40+(hash(i,91)-.5)*13,q=a*Math.PI/180;
+    R.push([cx+Math.cos(q)*r,cz+Math.sin(q)*r,150-60*(-90-a)/900,{deck:true,cork:true}])}
+  return R[R.length-1]}
+const VARIANTS={
+ A:{name:'Ice Roads',sky:[.624,.765,.875],tint:[1,1,1],fog:500,colors:{},startX:192,
+  HZ:[[0,234],[100,227],[180,188],[220,184],[352,150],[432,88],[480,74],[600,62],[640,58],[720,46],[780,38],[860,18],[900,18]],
+  chasms:[[95,398,85,75,70],[200,436,24,60,34],[180,642,62,30,22]],lake:[245,752,44],spire:[90,392],
+  branch:[[250,640,62],[233,667,60],[213,687,57],[181,697,55],[149,683,54],[127,664,53],[110,642,52]],
+  route(){const K={deck:true,knife:true,fast:true},S={slalom:true},T={cave:true};
+   const R = [[192,40,232,{},'Start'],[193,70,231],[187,100,229,{fast:true},'Plunge'],[198,128,217,{fast:true}],[184,154,202,{fast:true}],
+   [194,182,190,{},'Hairpins'],[207,208,189],[233,224,188],[261,213,186],[296,220,184],[319,236,182],[317,259,180],[293,270,179],[252,256,177],[207,275,175],[157,260,173],[110,270,171],[79,273,170],[66,293,169],[81,310,167],[118,314,166],[163,297,164],[204,318,162],[244,304,161],[272,321,159],[264,346,157],[233,358,155],[191,343,153],[156,361,152],[124,349,151],
+   [96,352,150,{deck:true,cork:true},'Corkscrew']];
+   const end=spiralRoute(R,90,392);end[3]={deck:true};end[4]='Gap jump';
+   R.push([118,438,89,{deck:true}],[150,426,87,{deck:true,fast:true}],[186,433,86,{gap:true}],[212,431,72,{fast:true}],[238,436,72],
+   [264,439,72,{},'Slalom'],[285,456,72],[295,480,71,S],[281,506,70,S],[297,533,68,S],[279,560,66,S],[293,589,64],
+   [285,616,63,{},'Split'],[270,633,62],[250,640,62,K],[216,633,59,K],[181,648,57,K],[144,635,54,K],
+   [110,642,52,{},'Ice cave'],[84,649,51,T],[69,675,50,T],[81,704,49,T],[105,720,49,T],[134,710,48,T],[162,725,48],
+   [195,713,43,{},'Frozen lake'],[231,724,40],[267,732,40],[282,757,40],[262,779,40],[233,770,40],
+   [206,790,38,{},'Final drop'],[186,813,34],[196,836,28,{fast:true}],[189,857,20],[192,872,20],[192,888,20]);
+   return R}},
+
+ B:{name:'Aurora Canyon',sky:[.035,.06,.14],tint:[.5,.62,.86],fog:800,startX:110,aurora:true,arches:'ice',
+  colors:{leaf:0x1d4a52,red:0x8a4bd6,green:0x2ee6b0,lamp:0x7ffff0},
+  chasms:[[138,527,24,55,70],[86,540,34,24,56],[190,400,55,30,108]],lake:[235,725,40],spire:null,branch:null,
+  route(){const F={fast:true},Y={canyon:true},J={deck:true,fast:true},G={gap:true};
+   return [[110,40,232,{},'Start'],[113,72,231],[108,98,229,F,'Long plunge'],[132,128,216,F],[175,138,206,F],[228,152,199],
+   [277,166,194,{},'Sweepers'],[309,200,190],[312,244,185],[281,274,179],[232,262,174],[182,274,170],[132,268,166],[88,296,161],[62,340,155],[84,386,148],[130,406,142],[188,394,138],
+   [235,408,134,Y,'Ice canyon'],[282,418,129,Y],[313,452,123,Y],[305,492,117,Y],[270,516,112,Y],[228,508,109,Y],
+   [196,521,106,J,'Triple jump'],[158,525,104,G],[134,528,93,J],[108,531,92,J],[92,536,91,G],[72,551,82,J],
+   [57,580,80],[68,622,74,{},'Glacier tongue'],[108,642,70],[160,628,66],[212,640,62],[262,628,59],[303,656,56],[312,706,50],
+   [281,732,45,{cave:true},'Crystal cave'],[236,720,43,{cave:true}],[188,736,41,{cave:true}],[143,724,39,{cave:true}],
+   [103,742,37],[88,776,34,{},'Last dive'],[112,806,31],[154,815,28,F],[186,836,24,F],[192,857,20],[192,872,20],[192,888,20]]}},
+
+ C:{name:'Sunset Crags',sky:[.93,.62,.45],tint:[1,.86,.76],fog:600,startX:280,arches:'stone',
+  colors:{stone:0x8a5a48,dark:0x633c34,leaf:0x4a5130,green:0xe8862b,red:0xb3202a},
+  chasms:[[275,390,82,72,70],[192,670,58,70,30]],lake:null,spire:[270,390],
+  branch:[[192,600,60],[232,608,57],[270,636,54],[288,676,52],[268,716,49],[232,738,47],[192,742,46]],
+  route(){const F={fast:true},K={deck:true,knife:true,fast:true},T={cave:true},S={slalom:true};
+   const R=[[280,40,232,{},'Start'],[279,72,231],[284,98,229,F,'Ridge drop'],[263,126,218,F],[222,142,210,F],
+   [172,130,207,{},'Ladder'],[124,146,205],[86,138,203],[68,167,200],[92,193,197],[140,200,195],[188,188,193],[238,206,190],[288,196,188],[314,224,185],[294,254,182],[246,262,180],[196,248,178],[146,264,176],[100,254,174],[72,283,171],[92,313,168],[140,322,166],[196,308,164],[252,320,161],[304,308,158],[334,330,155],[313,349,153],
+   [276,350,150,{deck:true,cork:true},'Red spire']];
+   const end=spiralRoute(R,270,390);end[3]={};end[4]='Crag cave';
+   R.push([308,436,89],[332,462,86],[310,492,82,T],[264,504,79,T],[216,492,76,T],[170,504,74,T],[126,489,72,T],[88,504,70],
+   [72,540,67,{},'Pillar field'],[82,572,65,S],[112,594,63,S],[152,590,61],
+   [192,600,60,K,'Split'],[180,636,56,K],[203,672,52,K],[186,708,49,K],
+   [192,742,46,{},'Last ledges'],[164,764,44],[122,756,41],[82,772,38],[70,806,35],[104,830,31],[148,822,28],[182,838,24,F],[192,858,20],[192,872,20],[192,888,20]);
+   return R}}
+};
+const VAR=VARIANTS[VAR_ID];
+
+const canvas=document.createElement('canvas');document.body.appendChild(canvas);
+const gl=canvas.getContext('webgl2',{antialias:true});
+
+// ---------- renderer ----------
+function shader(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);
+  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s}
+const prog=gl.createProgram();
+gl.attachShader(prog,shader(gl.VERTEX_SHADER,`#version 300 es
+layout(location=0) in vec3 p; layout(location=1) in vec3 c; uniform mat4 m; out vec3 col; out float depth;
+void main(){col=c;gl_Position=m*vec4(p,1.);depth=gl_Position.w;}`));
+gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,`#version 300 es
+precision highp float; in vec3 col; in float depth; out vec4 o;
+void main(){float f=clamp((depth-${VAR.fog}.)/1500.,0.,1.);o=vec4(mix(col,vec3(${VAR.sky}),f),1.);}`));
+gl.linkProgram(prog);gl.useProgram(prog);gl.enable(gl.DEPTH_TEST);gl.clearColor(...VAR.sky,1);
+const uM=gl.getUniformLocation(prog,'m');
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]], dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const norm=a=>{const l=Math.hypot(...a)||1;return[a[0]/l,a[1]/l,a[2]/l]};
+function matrix(eye,at,fov){
+  const z=norm(sub(eye,at)),x=norm(cross([0,1,0],z)),y=cross(z,x),n=.5,far=4000;
+  const f=1/Math.tan(fov/2),a=canvas.width/canvas.height,A=(far+n)/(n-far),B=2*far*n/(n-far);
+  return new Float32Array([
+    f/a*x[0], f*y[0], A*z[0], -z[0],
+    f/a*x[1], f*y[1], A*z[1], -z[1],
+    f/a*x[2], f*y[2], A*z[2], -z[2],
+    -f/a*dot(x,eye), -f*dot(y,eye), -A*dot(z,eye)+B, dot(z,eye)]);
+}
+function resize(){const r=Math.min(devicePixelRatio,2);canvas.width=innerWidth*r;canvas.height=innerHeight*r;
+  canvas.style.width=innerWidth+'px';canvas.style.height=innerHeight+'px';gl.viewport(0,0,canvas.width,canvas.height)}
+resize();addEventListener('resize',resize);
+
+// ---------- orbit camera ----------
+const cam={target:[W/2,90,D/2],yaw:.8,pitch:.6,dist:800};
+const eyeOf=()=>[cam.target[0]+Math.sin(cam.yaw)*Math.cos(cam.pitch)*cam.dist,cam.target[1]+Math.sin(cam.pitch)*cam.dist,cam.target[2]+Math.cos(cam.yaw)*Math.cos(cam.pitch)*cam.dist];
+function aim(target,eye){const d=sub(eye,target);cam.target=target;cam.dist=Math.hypot(...d);cam.yaw=Math.atan2(d[0],d[2]);cam.pitch=Math.asin(d[1]/cam.dist)}
+let drag=null, riding=false, rideS=0;
+canvas.oncontextmenu=e=>e.preventDefault();
+canvas.onpointerdown=e=>{drag={x:e.clientX,y:e.clientY,pan:e.button===2||e.shiftKey};canvas.setPointerCapture(e.pointerId)};
+canvas.onpointerup=canvas.onpointercancel=()=>drag=null;
+canvas.onpointermove=e=>{if(!drag||riding)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;
+  if(drag.pan){const k=cam.dist*.0015,c=Math.cos(cam.yaw),s=Math.sin(cam.yaw);
+    cam.target[0]-=(dx*c+dy*s)*k;cam.target[2]+=(dx*s-dy*c)*k}
+  else{cam.yaw-=dx*.006;cam.pitch=Math.min(1.5,Math.max(.03,cam.pitch+dy*.006))}};
+canvas.addEventListener('wheel',e=>{e.preventDefault();cam.dist=Math.min(2200,Math.max(12,cam.dist*Math.exp(e.deltaY*.001)))},{passive:false});
+
+// ---------- helpers ----------
+const hash=(x,z)=>{let h=Math.imul(x|0,374761393)^Math.imul(z|0,668265263)^1234567;h=Math.imul(h^h>>>13,1274126177);return((h^h>>>16)>>>0)/4294967296};
+let seed=7;const rnd=()=>{seed=(Math.imul(seed,48271)>>>0)%2147483647;return seed/2147483647};
+const smooth=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
+const lerp=(a,b,t)=>a+(b-a)*t;
+function noise(x,z){const xi=Math.floor(x),zi=Math.floor(z),u=smooth(x-xi),v=smooth(z-zi);
+  return lerp(lerp(hash(xi,zi),hash(xi+1,zi),u),lerp(hash(xi,zi+1),hash(xi+1,zi+1),u),v)}
+const fbm=(x,z)=>noise(x/64,z/64)*.55+noise(x/23,z/23)*.3+noise(x/8,z/8)*.15;
+
+const C={snow:0xf3f8ff,powder:0xe0ebf7,ice:0xa9cdf7,packed:0x86b4ef,blue:0x4a82dc,stone:0x747b86,dark:0x555c68,
+  wood:0x5a4128,leaf:0x2f5247,black:0x1b1d22,white:0xffffff,red:0xc8332f,green:0x35a852,lamp:0xffd56b,plank:0xa57c4d,water:0x16365c};
+Object.assign(C,VAR.colors);
+const pos=[],col=[];
+function quad(a,b,c,d,color,l){const t=color===C.lamp||color===C.green||color===C.red?[1,1,1]:VAR.tint;
+  const r=(color>>16&255)/255*l*t[0],g=(color>>8&255)/255*l*t[1],bl=(color&255)/255*l*t[2];
+  for(const v of [a,b,c,a,c,d]){pos.push(v[0],v[1],v[2]);col.push(r,g,bl)}}
+let block=function(x,y,z,c,w=1,h=1,d=1){x=Math.round(x);y=Math.round(y);z=Math.round(z);
+  const j=.93+hash(x+y*31,z)*.1,X=x+w,Y=y+h,Z=z+d;
+  quad([x,Y,z],[x,Y,Z],[X,Y,Z],[X,Y,z],c,j);
+  quad([x,y,z],[X,y,z],[X,y,Z],[x,y,Z],c,.5*j);
+  quad([X,y,Z],[X,y,z],[X,Y,z],[X,Y,Z],c,.78*j);
+  quad([x,y,z],[x,y,Z],[x,Y,Z],[x,Y,z],c,.7*j);
+  quad([x,y,Z],[X,y,Z],[X,Y,Z],[x,Y,Z],c,.86*j);
+  quad([X,y,z],[x,y,z],[x,Y,z],[X,Y,z],c,.64*j)}
+
+// ---------- the race line: hand-placed uneven bends, smoothed, then roughened ----------
+// [x, z, height, flags from here on, section that starts here]
+const R=VAR.route();
+
+function spline(P){ // centripetal Catmull-Rom, one sample per block
+  const out=[],k=(a,b)=>Math.sqrt(Math.hypot(b[0]-a[0],b[1]-a[1]))||1e-3;
+  const mix=(a,b,ta,tb,t)=>[((tb-t)*a[0]+(t-ta)*b[0])/(tb-ta),((tb-t)*a[1]+(t-ta)*b[1])/(tb-ta)];
+  for(let i=0;i<P.length-1;i++){
+    const p1=P[i],p2=P[i+1],p0=P[i-1]||[2*p1[0]-p2[0],2*p1[1]-p2[1]],p3=P[i+2]||[2*p2[0]-p1[0],2*p2[1]-p1[1]];
+    const t1=k(p0,p1),t2=t1+k(p1,p2),t3=t2+k(p2,p3),n=Math.ceil(Math.hypot(p2[0]-p1[0],p2[1]-p1[1])*1.15);
+    for(let s=0;s<n;s++){const u=s/n,t=t1+(t2-t1)*u;
+      const a=mix(p0,p1,0,t1,t),b=mix(p1,p2,t1,t2,t),c=mix(p2,p3,t2,t3,t),q=mix(mix(a,b,0,t2,t),mix(b,c,t1,t3,t),t1,t2,t);
+      out.push({x:q[0],z:q[1],y:lerp(p1[2],p2[2],u),f:p1[3]||{},seg:i,u})}
+  }
+  return out}
+
+const path=[], branch=[], sections=[];
+function rough(raw,list){
+  const n=raw.length;
+  raw.forEach((q,i)=>{
+    const a=raw[Math.max(0,i-4)],b=raw[Math.min(n-1,i+4)],l=Math.hypot(b.x-a.x,b.z-a.z)||1;
+    const calm=Math.min(1,i/60,(n-1-i)/60);
+    const w=q.f.gap||q.f.cork?0:((noise(i/34,list===path?3:40)-.5)*9+(noise(i/13,list===path?11:50)-.5)*2.6)*calm;
+    list.push({...q.f,x:q.x-(b.z-a.z)/l*w,z:q.z+(b.x-a.x)/l*w,raw:q.y,
+      hw:q.f.knife?2.2:q.f.slalom?14:q.f.gap||q.f.cork||calm<1?7.5:6.5+noise(i/27,list===path?77:88)*3})});
+  // even out the height, never uphill, keep the jump sharp
+  let low=999;
+  list.forEach((p,i)=>{let s=0,c=0;const jump=p.gap;
+    for(let k=-7;k<=7;k++){const o=list[Math.min(n-1,Math.max(0,i+k))];if(!!o.gap===!!jump&&Math.abs(o.raw-p.raw)<9){s+=o.raw;c++}}
+    low=Math.min(low,Math.round(s/c));p.y=low});
+  list.forEach((p,i)=>{const a=list[Math.max(0,i-3)],b=list[Math.min(n-1,i+3)],l=Math.hypot(b.x-a.x,b.z-a.z)||1;
+    p.tx=(b.x-a.x)/l;p.tz=(b.z-a.z)/l;
+    const u=Math.atan2(b.z-p.z,b.x-p.x)-Math.atan2(p.z-a.z,p.x-a.x);p.turn=Math.atan2(Math.sin(u),Math.cos(u))});
+}
+const rawMain=spline(R);
+rawMain.forEach((q,i)=>{if(q.u===0&&R[q.seg][4])sections.push({name:R[q.seg][4],i})});
+rough(rawMain,path);
+if(VAR.branch)rough(spline(VAR.branch),branch); // safe long way
+const N=path.length-1, forkA=path.findIndex(p=>p.knife), startI=24, finishI=N-26;
+
+// ---------- border height: none on the knife edge, tall around the spiral entry ----------
+const spiral=path.findIndex(p=>p.cork);
+path.forEach((p,i)=>p.wall=p.knife?0:p.canyon?11:spiral>=0&&i>spiral-90&&i<spiral+300?6:p.cork?4:Math.abs(p.turn)>.07?4:2);
+branch.forEach(p=>p.wall=2);
+
+// ---------- road columns: the space above them must stay empty ----------
+const road=new Map(), roadNear=new Uint8Array(W*D);
+for(const p of path.concat(branch)){
+  if(p.gap)continue;
+  for(let dz=-24;dz<=24;dz++)for(let dx=-24;dx<=24;dx++){
+    const x=Math.floor(p.x)+dx,z=Math.floor(p.z)+dz;if(x<0||z<0||x>=W||z>=D)continue;
+    const d=Math.hypot(x+.5-p.x,z+.5-p.z),k=z*W+x;
+    if(d<p.hw+8)roadNear[k]=1;
+    if(d>p.hw+.4)continue;
+    let list=road.get(k);if(!list)road.set(k,list=[]);
+    const e=list.find(e=>Math.abs(e.y-p.y)<8);
+    if(!e)list.push({y:p.y,d,p});
+    else if(d<e.d){e.y=p.y;e.d=d;e.p=p}
+  }}
+const inRoad=(x,y,z)=>{const list=road.get(z*W+x);return !!list&&list.some(e=>y>=e.y&&y<e.y+7)};
+const solid=block;
+block=(x,y,z,c,w=1,h=1,d=1)=>{x=Math.round(x);y=Math.round(y);z=Math.round(z);
+  let hit=false;
+  for(let X=x;X<x+w&&!hit;X++)for(let Z=z;Z<z+d&&!hit;Z++)for(let Y=y;Y<y+h;Y++)if(inRoad(X,Y,Z)){hit=true;break}
+  if(!hit)return solid(x,y,z,c,w,h,d);
+  for(let X=x;X<x+w;X++)for(let Z=z;Z<z+d;Z++)for(let Y=y;Y<y+h;Y++)if(!inRoad(X,Y,Z))solid(X,Y,Z,c)};
+
+// ---------- terrain, shaped around the race ----------
+const HZ=VAR.HZ||(()=>{const out=[];
+  for(let z=0;z<=900;z+=60){let s=0,c=0;for(const p of path)if(Math.abs(p.z-z)<60){s+=p.y;c++}
+    out.push([z,c?s/c-2:z<450?234:18])}return out})();
+const baseAt=z=>{let k=1;while(k<HZ.length-1&&z>HZ[k][0])k++;const [a,b]=[HZ[k-1],HZ[k]];return lerp(a[1],b[1],(z-a[0])/(b[0]-a[0]))};
+const H=new Int16Array(W*D), kind=new Uint8Array(W*D), dist=new Float32Array(W*D).fill(99), near=new Array(W*D), roof=new Float32Array(W*D).fill(999);
+for(const p of path.concat(branch)){
+  if(p.gap)continue;
+  for(let dz=-30;dz<=30;dz++)for(let dx=-30;dx<=30;dx++){
+    const x=Math.floor(p.x)+dx,z=Math.floor(p.z)+dz;if(x<0||z<0||x>=W||z>=D)continue;
+    const e=Math.hypot(x+.5-p.x,z+.5-p.z)-p.hw,k=z*W+x;
+    // no land may rise steeply beside any stretch of road
+    const lim=p.deck?(e<2.5?p.y-7:999):p.y+p.wall+1+Math.max(0,e-2)*1.3;
+    if(lim<roof[k])roof[k]=lim;
+    if(!p.deck&&e<dist[k]){dist[k]=e;near[k]=p}
+  }}
+const chasm=(x,z,cx,cz,rx,rz)=>smooth(1.5-Math.hypot((x-cx)/rx,(z-cz)/rz)*1.5+(noise(x/11,z/11)-.5)*.5);
+for(let z=0;z<D;z++)for(let x=0;x<W;x++){
+  const k=z*W+x,n=fbm(x,z),ax=Math.abs(x-192),top=Math.abs(x-VAR.startX);
+  let h=baseAt(z)+(n-.5)*46;
+  h-=(1-smooth((z-70)/280))*Math.max(0,top-45)*.6;                        // summit falls away
+  h+=smooth((z-480)/260)*Math.pow(Math.max(0,ax-125)/70,1.5)*70*(.6+n);  // valley walls
+  if(z<56)h=Math.min(h,240-(56-z)*2.8+(noise(x/9,z/9)-.5)*24-top*.3);
+  for(const [cx,cz,rx,rz,low] of VAR.chasms)h=lerp(h,low+n*12,chasm(x,z,cx,cz,rx,rz));
+  const d=dist[k],p=near[k];
+  if(p){
+    if(d<=2.2){h=p.y+p.wall+(noise(x/5,z/5)>.65?1:0);kind[k]=p.wall?2:0}
+    else h=lerp(p.y+2,h,smooth((d-2)/22));
+  }
+  const L=VAR.lake,lake=L?Math.hypot((x-L[0])/1.3,z-L[1])+(noise(x/9,z/9)-.5)*20:999;
+  if(L&&lake<L[2]&&!kind[k]){h=39;kind[k]=3}
+  const sp=VAR.spire?Math.hypot(x-VAR.spire[0],z-VAR.spire[1])+(noise(x/5,z/5)-.5)*9:999;                 // ice spire in the corkscrew
+  if(sp<28){h=Math.max(h,Math.round(70+Math.pow(1-sp/28,.7)*120));kind[k]=4}
+  h=Math.min(h,roof[k]);
+  const list=road.get(k);
+  if(list){const e=list.reduce((a,b)=>b.y<a.y?b:a);
+    if(e.p.deck)h=Math.min(h,e.y-7);else{h=e.y;kind[k]=1;near[k]=e.p;dist[k]=e.d}}
+  H[k]=Math.max(2,Math.round(h));
+}
+const nb=[[1,0],[-1,0],[0,1],[0,-1]],shade=[.78,.68,.86,.62];
+const checker=(p)=>[startI,startI+1,finishI,finishI+1].some(i=>p===path[i]);
+const surface=(x,z,p,d)=>d>p.hw-.8?C.ice:checker(p)?((x+z)&1?C.black:C.white):p.fast?C.blue:noise(x/5,z/5)>.74?C.ice:C.packed;
+for(let z=0;z<D;z++)for(let x=0;x<W;x++){
+  const k=z*W+x,h=H[k];
+  const q=nb.map(([dx,dz])=>{const X=x+dx,Z=z+dz;return X<0||Z<0||X>=W||Z>=D?0:H[Z*W+X]});
+  const steep=Math.max(...q.map(v=>Math.abs(h-v)));
+  let c=steep>=4?C.stone:noise(x/13,z/13)>.72?C.powder:C.snow;
+  if(steep<4&&noise(x/31+9,z/31)>.78)c=C.ice;
+  if(kind[k]===3)c=noise(x/6,z/6)>.7?C.ice:noise(x/17,z/17)>.62?C.water:C.packed;
+  if(kind[k]===4)c=hash(x>>1,z>>1)>.6?C.blue:hash(x,z)>.5?C.ice:C.packed;
+  if(kind[k]===1)c=surface(x,z,near[k],dist[k]);
+  if(kind[k]===2)c=hash(x,z)>.75?C.white:C.ice;
+  quad([x,h,z],[x,h,z+1],[x+1,h,z+1],[x+1,h,z],c,.93+hash(x,z)*.09);
+  q.forEach((v,dir)=>{
+    if(v>=h)return;
+    const mid=Math.max(v,h-2);
+    const face=(y0,y1,cc)=>{const s=shade[dir];
+      if(dir===0)quad([x+1,y0,z+1],[x+1,y0,z],[x+1,y1,z],[x+1,y1,z+1],cc,s);
+      else if(dir===1)quad([x,y0,z],[x,y0,z+1],[x,y1,z+1],[x,y1,z],cc,s);
+      else if(dir===2)quad([x,y0,z+1],[x+1,y0,z+1],[x+1,y1,z+1],[x,y1,z+1],cc,s);
+      else quad([x+1,y0,z],[x,y0,z],[x,y1,z],[x+1,y1,z],cc,s)};
+    face(mid,h,kind[k]===1||kind[k]===4?C.ice:steep>=4?C.stone:C.powder);
+    if(mid>v)face(v,mid,kind[k]===4?C.packed:hash(x>>2,z>>2)>.5?C.stone:C.dark);
+  });
+}
+
+// ---------- road that hangs in the air: corkscrew, jump ramp, knife edge ----------
+let holes=0;
+for(const [k,list] of road){const x=k%W,z=(k-x)/W;
+  for(const e of list){
+    if(H[k]===e.y)continue;
+    if(H[k]>e.y){holes++;continue}
+    solid(x,e.y-2,z,surface(x,z,e.p,e.d),1,2,1);
+  }}
+path.forEach((p,i)=>{
+  if(p.knife&&i%34===17){const g=H[Math.floor(p.z)*W+Math.floor(p.x)];block(p.x-1,g,p.z-1,C.blue,2,p.y-2-g,2)}
+  if(p.cork&&i%52===0){const dx=p.x-VAR.spire[0],dz=p.z-VAR.spire[1],l=Math.hypot(dx,dz);   // strut back to the spire
+    for(let r=26;r<l-p.hw;r++)block(VAR.spire[0]+dx/l*r,p.y-2,VAR.spire[1]+dz/l*r,C.blue)}
+});
+
+// ---------- borders on the hanging road and the spiral entry ----------
+const walled=new Set();
+path.forEach((p,i)=>{
+  if(p.gap||p.knife||!(p.deck||p.wall>=6))return;
+  for(const s of [-1,1])for(const o of [p.hw+.8,p.hw+1.5]){
+    const x=Math.floor(p.x-p.tz*o*s),z=Math.floor(p.z+p.tx*o*s),key=x+','+z+','+(p.y>>3);
+    if(walled.has(key))continue;walled.add(key);
+    block(x,p.y-2,z,(i>>3)&1?C.ice:C.white,1,p.wall+2,1)}
+});
+
+// ---------- cave vault ----------
+const vault=new Set();
+path.forEach((p,i)=>{
+  if(!p.cave)return;
+  for(let a=0;a<=Math.PI+.01;a+=.08)for(let t=0;t<2;t++){
+    const r=p.hw+2+t+noise(i/6,a*3)*2;
+    const x=Math.floor(p.x-p.tz*Math.cos(a)*r),z=Math.floor(p.z+p.tx*Math.cos(a)*r),y=Math.floor(p.y+2+Math.sin(a)*(r+2));
+    const key=x+','+y+','+z;if(vault.has(key))continue;vault.add(key);
+    if(Math.abs(a-Math.PI/2)<.3&&(i%18)<7)continue;           // skylights
+    block(x,y,z,t?C.snow:hash(x,z+y)>.8?C.blue:C.ice);
+  }
+  if(i%14===0)for(const s of [-1,1])block(p.x-p.tz*s*(p.hw+1),p.y+4,p.z+p.tx*s*(p.hw+1),C.lamp);
+});
+
+// ---------- gates, stands, slalom, markers ----------
+function gate(i,main){const p=path[i];
+  const r=Math.round(p.hw)+3;
+  for(let o=-r;o<=r;o++){const x=p.x-p.tz*o,z=p.z+p.tx*o;
+    if(Math.abs(o)===r){for(let y=0;y<13;y++)block(x,p.y+y,z,y&1?C.white:main);block(x,p.y+13,z,C.lamp)}
+    else{block(x,p.y+9,z,o&1?C.black:C.white);block(x,p.y+10,z,o&1?C.white:C.black);block(x,p.y+11,z,main)}}}
+gate(startI,C.green);gate(finishI,C.red);
+for(const s of [-1,1])for(let i=finishI-38;i<finishI+12;i++){const p=path[i];
+  for(let row=0;row<5;row++){const o=s*(p.hw+5+row*2),x=p.x-p.tz*o,z=p.z+p.tx*o;
+    block(x,p.y,z,C.plank,2,row*2+1,1);
+    if(hash(i,row*s+9)>.55)block(x,p.y+row*2+1,z,[C.red,C.lamp,C.green,C.blue][(i*7+row)&3])}}
+for(const s of [-1,1])for(let i=2;i<22;i+=6){const p=path[i],x=p.x+s*(p.hw+3);
+  for(let y=1;y<8;y++)block(x,p.y+y,p.z,C.wood);block(x+1,p.y+5,p.z,C.green,3,2,1)}
+let side=1,lastPillar=0;
+path.forEach((p,i)=>{
+  if(p.slalom&&i-lastPillar>17){lastPillar=i;side=-side;   // obstacles stand on the road on purpose
+    const o=side*(2+hash(i,1)*8),x=p.x-p.tz*o,z=p.z+p.tx*o,hh=5+Math.floor(rnd()*7);
+    solid(x-1,p.y,z-1,C.packed,3,2,3);solid(x,p.y+2,z,C.blue,1,hh,1);solid(x,p.y+2+hh,z,side>0?C.red:C.green)}
+  if(!p.deck&&!p.cave&&!p.gap&&Math.abs(p.turn)>.09&&i%6===0){
+    const o=(p.turn>0?-1:1)*(p.hw+3),x=p.x-p.tz*o,z=p.z+p.tx*o;
+    for(let y=2;y<7;y++)block(x,p.y+y,z,y&1?C.red:C.white)}
+});
+// posts at the split: red = narrow and fast, green = wide and safe
+for(const [list,c] of VAR.branch?[[path.slice(forkA+2,forkA+20),C.red],[branch.slice(14,32),C.green]]:[])
+  for(const i of [0,list.length-1]){const p=list[i];for(const s of [-1,1]){const o=s*(p.hw+1.5);block(p.x-p.tz*o,p.y-1,p.z+p.tx*o,c,1,6,1)}}
+
+// spruces (uneven) and ice spikes
+const clear=(x,z,r)=>!roadNear[z*W+x]&&dist[z*W+x]>r-5&&(!VAR.spire||Math.hypot(x-VAR.spire[0],z-VAR.spire[1])>55);
+for(let t=0;t<5600;t++){
+  const x=4+Math.floor(rnd()*(W-8)),z=4+Math.floor(rnd()*(D-8)),k=z*W+x;
+  if(!clear(x,z,13)||kind[k]||Math.abs(H[k]-H[k+1])>2||H[k]>205||noise(x/40,z/40)<.45)continue;
+  const h=H[k],th=7+Math.floor(rnd()*11);
+  block(x,h,z,C.wood,1,th,1);
+  for(let y=3;y<=th;y+=2){const r=Math.max(0,Math.round((th-y)/3.2+rnd())),a=rnd()<.5?1:0,b=rnd()<.5?1:0;
+    block(x-r,h+y,z-r+a,C.leaf,r*2+1-b,1,r*2+1-a);
+    const s=Math.max(0,r-1);block(x-s,h+y+1,z-s,hash(x+y,z)>.5?C.snow:C.leaf,s*2+1,1,s*2+1)}
+  block(x,h+th,z,C.snow,1,2,1);
+}
+for(let t=0;t<170;t++){
+  const x=6+Math.floor(rnd()*(W-12)),z=60+Math.floor(rnd()*(D-70));
+  if(!clear(x,z,17))continue;
+  const h=H[z*W+x],th=8+Math.floor(rnd()*rnd()*40),lx=rnd()-.5,lz=rnd()-.5;
+  for(let y=0;y<th;y+=2){const s=Math.max(1,Math.round((1-y/th)*4));
+    block(x+lx*y*.35-s/2,h+y-1,z+lz*y*.35-s/2,hash(x,y)>.75?C.blue:C.packed,s,3,s)}
+}
+
+// ---------- arches over the road, aurora in the sky ----------
+if(VAR.arches){const stone=VAR.arches==='stone';
+  path.forEach((p,i)=>{
+    if(i%170!==110||p.cave||p.deck||p.slalom||p.gap||i>finishI-60)return;
+    for(let a=0;a<=Math.PI+.01;a+=.05)for(let t=0;t<3;t++)for(let w=-2;w<=2;w++){
+      const r=p.hw+3+t+noise(a*4+i,w)*2,o=Math.cos(a)*r;
+      block(p.x-p.tz*o+p.tx*w,p.y+Math.sin(a)*(r+4),p.z+p.tx*o+p.tz*w,
+        stone?(hash(i+t,w+(a*9|0))>.5?C.stone:C.dark):t===2?C.snow:hash(i+t,w+(a*9|0))>.7?C.blue:C.ice)}
+  });}
+if(VAR.aurora){VAR.tint=[1,1,1];
+  [[0x2ee6b0,250,330],[0x8a4bd6,620,350],[0x39b7ff,450,385]].forEach(([c,z0,y0],n)=>{
+    for(let x=-80;x<W+80;x+=4){const z=z0+Math.sin(x/47+n*2)*55+Math.sin(x/17)*12,h=16+noise(x/13,n*9)*42;
+      quad([x,y0,z],[x+3,y0,z+2],[x+3,y0+h,z+2],[x,y0+h,z],c,.55+noise(x/7,n)*.45)}});}
+
+// ---------- upload ----------
+[pos,col].forEach((data,slot)=>{gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(slot);gl.vertexAttribPointer(slot,3,gl.FLOAT,false,0,0)});
+window.report={holes};
+const count=pos.length/3;pos.length=col.length=0;
+
+// ---------- map, profile, stats ----------
+const mapBase=document.createElement('canvas');mapBase.width=200;mapBase.height=470;
+{const m=mapBase.getContext('2d'),s=200/W,sy=470/D;
+  for(let z=0;z<D;z+=2)for(let x=0;x<W;x+=2){const v=Math.min(245,80+H[z*W+x]*.65);
+    m.fillStyle=`rgb(${v|0},${v+8|0},${Math.min(255,v+22)|0})`;m.fillRect(x*s,z*sy,2*s+.7,2*sy+.7)}
+  m.lineWidth=2.5;m.strokeStyle='#1158c7';
+  for(const l of [path,branch]){m.beginPath();l.forEach((p,i)=>m[i?'lineTo':'moveTo'](p.x*s,p.z*sy));m.stroke()}
+  m.font='bold 11px system-ui';
+  for(const [i,c,t] of [[startI,'#1a7f37','START'],[finishI,'#c8332f','FINISH']]){const p=path[i];
+    m.fillStyle=c;m.beginPath();m.arc(p.x*s,p.z*sy,5,0,7);m.fill();m.fillText(t,p.x*s+8,p.z*sy+4)}}
+function drawMarkers(cur){
+  const m=document.getElementById('mapc').getContext('2d');m.drawImage(mapBase,0,0);
+  const c=document.getElementById('profc').getContext('2d');c.clearRect(0,0,400,90);
+  c.fillStyle='#4a82dc';c.beginPath();c.moveTo(0,90);
+  path.forEach((p,i)=>c.lineTo(i/N*400,82-(p.y-20)/212*68));c.lineTo(400,90);c.fill();
+  c.fillStyle='#e6edf3';c.font='bold 11px system-ui';c.fillText('START (summit)',4,12);c.textAlign='right';c.fillText('FINISH (valley)',396,60);c.textAlign='left';
+  if(cur){const p=path[Math.floor(cur)];c.fillStyle='#ffd56b';c.fillRect(cur/N*400-1,0,2,90);
+    m.fillStyle='#ffd56b';m.beginPath();m.arc(p.x*200/W,p.z*470/D,5,0,7);m.fill()}
+}
+const len=finishI-startI;
+document.getElementById('stats').innerHTML=`<p>Race: <b>${len} blocks</b>, drop <b>${path[0].y-20}</b> (Y ${path[0].y} → 20)<br>Boat time: about <b>${Math.round(len/45)} s</b> (estimate)</p>`;
+
+// ---------- views ----------
+const hud=document.getElementById('hud');
+function view(name){
+  riding=name==='Ride the track';
+  document.querySelectorAll('#views button').forEach(b=>b.classList.toggle('on',b.textContent===name));
+  hud.textContent='';drawMarkers(0);
+  if(riding){rideS=2;return}
+  const V={'Whole mountain':[[192,90,430],[820,620,760]],'Start':[[192,224,80],[250,268,-5]],'Plunge':[[192,205,140],[290,250,200]],
+    'Hairpins':[[192,170,285],[192,330,120]],'Corkscrew':[[90,120,392],[245,215,300]],'Gap jump':[[202,78,432],[238,122,486]],
+    'Slalom':[[290,68,545],[245,130,465]],'Split':[[180,55,665],[180,215,545]],'Ice cave':[[100,52,690],[15,110,760]],
+    'Frozen lake':[[240,40,750],[330,115,690]],'Final drop':[[192,26,850],[245,75,915]]};
+  if(VAR_ID==='A'||name==='Whole mountain')aim(V[name][0].slice(),V[name][1]);
+  else{const n=sections.findIndex(q=>q.name===name),p=path[Math.min(N,((sections[n].i+(n+1<sections.length?sections[n+1].i:N))>>1))];
+    aim([p.x,p.y,p.z],[p.x+55,p.y+95,p.z+95])}
+}
+for(const name of ['Whole mountain',...sections.map(s=>s.name),'Ride the track']){
+  const b=document.createElement('button');b.textContent=name;b.onclick=()=>view(riding&&name==='Ride the track'?'Whole mountain':name);
+  document.getElementById('views').appendChild(b)}
+view('Whole mountain');
+
+let then=performance.now(),rideY=0,rideAt=[0,0,0];
+function frame(now){
+  const dt=Math.min(.05,Math.max(0,(now-then)/1000));then=now;
+  let eye=eyeOf(),at=cam.target,fov=Math.PI/3;
+  if(riding){
+    const v=+document.getElementById('speed').value;
+    rideS+=v*dt*(path[Math.floor(rideS)].fast?1.5:1);if(rideS>N-4)rideS=2;
+    const sample=s=>{const i=Math.min(N-1,Math.floor(s)),f=s-i,a=path[i],b=path[i+1];return[lerp(a.x,b.x,f),lerp(a.y,b.y,f),lerp(a.z,b.z,f)]};
+    const here=sample(rideS),ahead=sample(Math.min(N,rideS+12));
+    const fresh=rideS<4;
+    rideY=fresh?here[1]+3.4:lerp(rideY,here[1]+3.4,Math.min(1,dt*10));
+    rideAt=fresh?ahead:rideAt.map((v,i)=>lerp(v,ahead[i],Math.min(1,dt*10)));
+    eye=[here[0],rideY,here[2]];at=[rideAt[0],rideAt[1]+2,rideAt[2]];fov=Math.PI*.42;
+    const s=[...sections].reverse().find(s=>s.i<=rideS);
+    hud.textContent=`${s.name}  ·  ${Math.round(rideS)} / ${N}  ·  Y ${Math.round(here[1])}`;
+    drawMarkers(rideS);
+  }
+  gl.uniformMatrix4fv(uM,false,matrix(eye,at,fov));
+  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  gl.drawArrays(gl.TRIANGLES,0,count);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
