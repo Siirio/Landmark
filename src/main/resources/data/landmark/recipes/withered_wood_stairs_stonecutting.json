@@ -1,0 +1,16 @@
+{
+ "type": "minecraft:stonecutting",
+ "ingredient": [
+  {
+   "item": "luminous_nether:withered_log"
+  }
+ ],
+ "result": "landmark:withered_wood_stairs",
+ "count": 1,
+ "conditions": [
+  {
+   "type": "forge:mod_loaded",
+   "modid": "luminous_nether"
+  }
+ ]
+}

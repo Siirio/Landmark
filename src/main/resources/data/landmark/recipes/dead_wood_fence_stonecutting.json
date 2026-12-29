@@ -1,0 +1,16 @@
+{
+ "type": "minecraft:stonecutting",
+ "ingredient": [
+  {
+   "item": "asterion:dead_wood"
+  }
+ ],
+ "result": "landmark:dead_wood_fence",
+ "count": 4,
+ "conditions": [
+  {
+   "type": "forge:mod_loaded",
+   "modid": "asterion"
+  }
+ ]
+}

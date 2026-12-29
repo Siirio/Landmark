@@ -54,6 +54,7 @@ public final class Landmark {
         FEATURES.register(bus);
         BarkBlocks.register(BLOCKS);
         BarkBlocks.items(ITEMS);
+        ModLeaves.register(BLOCKS, ITEMS);
         Saplings.register(bus, BLOCKS, ITEMS);
         BLOCKS.register(bus);
         ITEMS.register(bus);

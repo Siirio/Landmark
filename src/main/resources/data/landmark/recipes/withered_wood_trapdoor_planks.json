@@ -1,0 +1,20 @@
+{
+ "type": "minecraft:crafting_shapeless",
+ "category": "building",
+ "group": "oak_planks",
+ "ingredients": [
+  {
+   "item": "landmark:withered_wood_trapdoor"
+  }
+ ],
+ "result": {
+  "item": "minecraft:oak_planks",
+  "count": 1
+ },
+ "conditions": [
+  {
+   "type": "forge:mod_loaded",
+   "modid": "luminous_nether"
+  }
+ ]
+}

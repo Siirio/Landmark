@@ -1,0 +1,8 @@
+{
+ "parent": "minecraft:block/inner_stairs",
+ "textures": {
+  "bottom": "luminous_nether:block/withered_log",
+  "top": "luminous_nether:block/withered_log",
+  "side": "luminous_nether:block/withered_log"
+ }
+}

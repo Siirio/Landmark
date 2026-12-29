@@ -1,0 +1,6 @@
+{
+ "parent": "minecraft:block/fence_inventory",
+ "textures": {
+  "texture": "asterion:block/dead_wood"
+ }
+}

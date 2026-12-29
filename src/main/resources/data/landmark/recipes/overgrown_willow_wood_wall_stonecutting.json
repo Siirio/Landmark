@@ -1,0 +1,19 @@
+{
+ "type": "minecraft:stonecutting",
+ "ingredient": [
+  {
+   "item": "the_sift:overgrown_willow_log"
+  },
+  {
+   "item": "the_sift:overgrown_willow_wood"
+  }
+ ],
+ "result": "landmark:overgrown_willow_wood_wall",
+ "count": 4,
+ "conditions": [
+  {
+   "type": "forge:mod_loaded",
+   "modid": "the_sift"
+  }
+ ]
+}

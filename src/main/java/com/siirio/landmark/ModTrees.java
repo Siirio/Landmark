@@ -32,7 +32,8 @@ public final class ModTrees {
     /** Air a tree needs straight above its root. */
     private static final int HEADROOM = 6;
 
-    private enum Carries { NOTHING, APPLES, CHERRIES, CHERRIES_AND_NEST, PINECONES, MOSS, HEART, MUSHROOMS, DATES, DATES_AND_NEST }
+    private enum Carries { NOTHING, APPLES, CHERRIES, CHERRIES_AND_NEST, PINECONES, MOSS, HEART, MUSHROOMS, DATES, DATES_AND_NEST,
+            STARS, ASH_VINES, OVERGROWN_VINES, ROOTS_HANGING, ROOTED }
 
     private record Tree(String species, Carries carries) {
     }
@@ -53,7 +54,21 @@ public final class ModTrees {
             tree("wildscapes:cypress", "cypress", Carries.NOTHING),
             tree("spawn:date_tree", "date_palm", Carries.DATES),
             tree("spawn:date_tree_bees", "date_palm", Carries.DATES_AND_NEST),
-            tree("beachparty:palm_tree", "beach_palm", Carries.NOTHING));
+            tree("beachparty:palm_tree", "beach_palm", Carries.NOTHING),
+            tree("alexscaves:pewen_tree", "pewen", Carries.NOTHING),
+            tree("alexscaves:ancient_tree", "ancient", Carries.STARS),
+            tree("alexscaves:giant_ancient_tree", "ancient", Carries.STARS),
+            tree("alexscaves:thornwood_tree", "thornwood", Carries.NOTHING),
+            tree("alexscaves:thornwood_tree_with_branches", "thornwood", Carries.NOTHING),
+            tree("the_sift:ash_willow_tree", "ash_willow", Carries.ASH_VINES),
+            tree("the_sift:overgrown_willow_tree", "overgrown_willow", Carries.OVERGROWN_VINES),
+            tree("luminous_nether:ash_tree", "nether_ash", Carries.ROOTS_HANGING),
+            tree("luminous_nether:ash_tree_2", "nether_ash", Carries.ROOTS_HANGING),
+            tree("luminous_nether:sapling_ash_tree", "nether_ash", Carries.ROOTS_HANGING),
+            tree("asterion:giant_dead_tree", "dead", Carries.NOTHING),
+            tree("netherexp:brain_tree", "brain", Carries.NOTHING),
+            tree("primal:thorny_acacia", "thorny_acacia", Carries.NOTHING),
+            tree("minecraft:azalea_tree", "azalea", Carries.ROOTED));
 
     /** The leaf block of each species, as {@code L:species} names it in mod_trees.bin. */
     private static final Map<String, String> LEAVES = Map.ofEntries(
@@ -67,7 +82,17 @@ public final class ModTrees {
             Map.entry("rusty_cedar", "blastfromthepast:cedar_leaves"),
             Map.entry("cypress", "wildscapes:cypress_leaves"),
             Map.entry("date_palm", "spawn:date_leaves"),
-            Map.entry("beach_palm", "beachparty:palm_leaves"));
+            Map.entry("beach_palm", "beachparty:palm_leaves"),
+            Map.entry("pewen", "landmark:pewen_needles"),
+            Map.entry("ancient", "alexscaves:ancient_leaves"),
+            Map.entry("thornwood", "landmark:thornwood_twigs"),
+            Map.entry("ash_willow", "the_sift:ash_willow_foliage"),
+            Map.entry("overgrown_willow", "the_sift:overgrown_willow_foliage"),
+            Map.entry("nether_ash", "luminous_nether:ash_leaves"),
+            Map.entry("brain", "landmark:cerebrage_leaves"),
+            Map.entry("thorny_acacia", "primal:thorny_acacia_leaves"),
+            Map.entry("azalea", "minecraft:azalea_leaves"),
+            Map.entry("azalea_flowering", "minecraft:flowering_azalea_leaves"));
 
     private ModTrees() {
     }
@@ -175,7 +200,30 @@ public final class ModTrees {
                 dates(level, leaves, logs, root, random);
                 nest(level, leaves, random);
             }
+            case STARS -> under(level, leaves, random, "alexscaves:tree_star", 0.03F);
+            case ASH_VINES -> vines(level, leaves, random, "the_sift:ash_willow_vines");
+            case OVERGROWN_VINES -> vines(level, leaves, random, "the_sift:overgrown_willow_vines");
+            case ROOTS_HANGING -> under(level, leaves, random, "luminous_nether:ash_vines", 0.12F);
+            case ROOTED -> level.setBlock(root.below(), Blocks.ROOTED_DIRT.defaultBlockState(), 2);
         }
+    }
+
+    /** Short strands down the open sides of the crown, each ending in the vine's tip. */
+    private static void vines(WorldGenLevel level, List<BlockPos> leaves, RandomSource random, String id) {
+        block(id).ifPresent(vine -> {
+            for (BlockPos leaf : leaves) {
+                Direction side = Direction.Plane.HORIZONTAL.getRandomDirection(random);
+                BlockPos top = leaf.relative(side);
+                if (random.nextFloat() >= 0.12F || !level.getBlockState(top).isAir()) continue;
+                String face = side.getOpposite().getName();
+                int length = 1 + random.nextInt(3);
+                for (int i = 0; i < length && level.getBlockState(top.below(i)).isAir(); i++) {
+                    BlockState state = with(vine.defaultBlockState(), face, "true");
+                    if (i == length - 1) state = with(state, face + "_bottom", "true");
+                    level.setBlock(top.below(i), state, 2 | 16);
+                }
+            }
+        });
     }
 
     private static void fruit(WorldGenLevel level, List<BlockPos> leaves, RandomSource random, String property,

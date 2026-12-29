@@ -1,0 +1,20 @@
+{
+ "type": "minecraft:crafting_shapeless",
+ "category": "building",
+ "group": "overgrown_willow_planks",
+ "ingredients": [
+  {
+   "item": "landmark:overgrown_willow_wood_slab"
+  }
+ ],
+ "result": {
+  "item": "the_sift:overgrown_willow_planks",
+  "count": 2
+ },
+ "conditions": [
+  {
+   "type": "forge:mod_loaded",
+   "modid": "the_sift"
+  }
+ ]
+}

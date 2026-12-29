@@ -1,0 +1,57 @@
+{
+ "type": "minecraft:block",
+ "pools": [
+  {
+   "rolls": 1,
+   "entries": [
+    {
+     "type": "minecraft:alternatives",
+     "children": [
+      {
+       "type": "minecraft:item",
+       "name": "landmark:pewen_needles",
+       "conditions": [
+        {
+         "condition": "minecraft:alternative",
+         "terms": [
+          {
+           "condition": "minecraft:match_tool",
+           "predicate": {
+            "items": [
+             "minecraft:shears"
+            ]
+           }
+          },
+          {
+           "condition": "minecraft:match_tool",
+           "predicate": {
+            "enchantments": [
+             {
+              "enchantment": "minecraft:silk_touch",
+              "levels": {
+               "min": 1
+              }
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "minecraft:item",
+       "name": "alexscaves:pewen_sapling",
+       "conditions": [
+        {
+         "condition": "minecraft:random_chance",
+         "chance": 0.05
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

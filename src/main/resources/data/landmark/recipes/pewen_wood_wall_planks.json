@@ -1,0 +1,20 @@
+{
+ "type": "minecraft:crafting_shapeless",
+ "category": "building",
+ "group": "pewen_planks",
+ "ingredients": [
+  {
+   "item": "landmark:pewen_wood_wall"
+  }
+ ],
+ "result": {
+  "item": "alexscaves:pewen_planks",
+  "count": 1
+ },
+ "conditions": [
+  {
+   "type": "forge:mod_loaded",
+   "modid": "alexscaves"
+  }
+ ]
+}

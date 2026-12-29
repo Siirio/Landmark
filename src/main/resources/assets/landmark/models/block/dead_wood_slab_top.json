@@ -1,0 +1,8 @@
+{
+ "parent": "minecraft:block/slab_top",
+ "textures": {
+  "bottom": "asterion:block/dead_wood",
+  "top": "asterion:block/dead_wood",
+  "side": "asterion:block/dead_wood"
+ }
+}

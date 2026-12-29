@@ -38,17 +38,29 @@ import net.minecraftforge.registries.RegistryObject;
 final class BarkBlocks {
     private static final Map<String, RegistryObject<Block>> ALL = new HashMap<>();
     /** The log of every other mod's wood, by the name its shapes carry. */
-    static final Map<String, ResourceLocation> MOD_LOGS = Map.of(
-            "vinery_apple_wood", new ResourceLocation("vinery", "apple_log"),
-            "vinery_cherry_wood", new ResourceLocation("vinery", "dark_cherry_log"),
-            "pale_oak_wood", new ResourceLocation("minecraft", "pale_oak_log"),
-            "poplar_wood", new ResourceLocation("minecraft", "poplar_log"),
-            "cedar_wood", new ResourceLocation("blastfromthepast", "cedar_log"),
-            "cypress_wood", new ResourceLocation("wildscapes", "cypress_log"),
-            "date_palm_wood", new ResourceLocation("spawn", "date_log"),
-            "beach_palm_wood", new ResourceLocation("beachparty", "palm_log"));
+    static final Map<String, ResourceLocation> MOD_LOGS = Map.ofEntries(
+            log("vinery_apple_wood", "vinery", "apple_log"),
+            log("vinery_cherry_wood", "vinery", "dark_cherry_log"),
+            log("pale_oak_wood", "minecraft", "pale_oak_log"),
+            log("poplar_wood", "minecraft", "poplar_log"),
+            log("cedar_wood", "blastfromthepast", "cedar_log"),
+            log("cypress_wood", "wildscapes", "cypress_log"),
+            log("date_palm_wood", "spawn", "date_log"),
+            log("beach_palm_wood", "beachparty", "palm_log"),
+            log("pewen_wood", "alexscaves", "pewen_log"),
+            log("thorny_acacia_wood", "primal", "thorny_acacia_log"),
+            log("thornwood_wood", "alexscaves", "thornwood_log"),
+            log("ash_willow_wood", "the_sift", "ash_willow_log"),
+            log("overgrown_willow_wood", "the_sift", "overgrown_willow_log"),
+            log("withered_wood", "luminous_nether", "withered_log"),
+            log("dead_wood", "asterion", "dead_wood"),
+            log("claret_wood", "netherexp", "cerebrage_claret_stem"));
 
     private BarkBlocks() {
+    }
+
+    private static Map.Entry<String, ResourceLocation> log(String wood, String mod, String log) {
+        return Map.entry(wood, new ResourceLocation(mod, log));
     }
 
     static void register(DeferredRegister<Block> blocks) {

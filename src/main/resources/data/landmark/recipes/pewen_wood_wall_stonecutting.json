@@ -1,0 +1,19 @@
+{
+ "type": "minecraft:stonecutting",
+ "ingredient": [
+  {
+   "item": "alexscaves:pewen_log"
+  },
+  {
+   "item": "alexscaves:pewen_wood"
+  }
+ ],
+ "result": "landmark:pewen_wood_wall",
+ "count": 4,
+ "conditions": [
+  {
+   "type": "forge:mod_loaded",
+   "modid": "alexscaves"
+  }
+ ]
+}

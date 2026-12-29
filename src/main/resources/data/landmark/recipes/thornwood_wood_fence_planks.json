@@ -1,0 +1,20 @@
+{
+ "type": "minecraft:crafting_shapeless",
+ "category": "building",
+ "group": "thornwood_planks",
+ "ingredients": [
+  {
+   "item": "landmark:thornwood_wood_fence"
+  }
+ ],
+ "result": {
+  "item": "alexscaves:thornwood_planks",
+  "count": 1
+ },
+ "conditions": [
+  {
+   "type": "forge:mod_loaded",
+   "modid": "alexscaves"
+  }
+ ]
+}

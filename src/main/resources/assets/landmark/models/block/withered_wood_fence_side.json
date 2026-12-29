@@ -1,0 +1,6 @@
+{
+ "parent": "minecraft:block/fence_side",
+ "textures": {
+  "texture": "luminous_nether:block/withered_log"
+ }
+}
