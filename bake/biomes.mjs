@@ -89,8 +89,6 @@ const BIOMES = [
     trees: T(10, 1, { twisted_oak: 5, willow: 1 }, 'jacaranda'), add: ['lavender', 'ferns'] }),
   B('blue_spruce_taiga', 'Blue Spruce Taiga', 'Голубая тайга', 'taiga', { c: [0x6E9C7A, 0x4F8A80, 0x2F6FA8, 0x8AB0E8],
     trees: T(9, .4, { tall_spruce: 6 }), add: ['ferns'], mobs: [['wolf', 6, 3, 4]] }),
-  // never drawn by climate roll: Variants lays it along rivers
-  B('travertine_coast', 'Travertine Terraces', 'Травертиновые террасы', 'beach', { t: [9, 9], c: [0x8DB360, 0x6FA64A, 0x3FC6C0, 0x8FBEF0] }),
   B('exposed_rabbit_holes', 'Exposed Rabbit Holes', 'Открытые кроличьи норы', 'forest', { t: [9, 9], c: [0x79B04E, 0x55913A, 0x3F76E4, 0x86AEF5],
     trees: T(14, .5, { oak: 3 }), mobs: [['rabbit', 12, 2, 4]] }),
   // never drawn by climate roll: Variants lays it on the bare level field Stones shapes
