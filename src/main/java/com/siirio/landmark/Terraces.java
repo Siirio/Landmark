@@ -1,42 +1,19 @@
 package com.siirio.landmark;
 
 /**
- * Two kinds of natural country laid over the land: travertine pools stepping down long stretches of warm coast, and
- * warrens, broken country of long knolls bored through by round stone-lined holes. Pure functions of seed and place.
+ * Natural country laid over the land: standing stones and warrens, broken country of long knolls bored through by round stone-lined holes. Pure functions of seed and place.
  */
 final class Terraces {
-    private static final int STONE = 3, CALCITE = 22, GRASS = 70, WATER = 8;
-    /** Height of one pool step, and how many steps climb from the sea. */
-    private static final int TIER = 3, TIERS = 4;
-    private static final int POOL = 13;
+    private static final int STONE = 3, GRASS = 70;
     private static final int KNOLL = 44;
-    /** How near the sea a travertine slope lies: the pools run as a long ribbon, never across a whole plain. */
-    private static final int REACH = 34;
 
     private Terraces() {
     }
 
     /** Cheap test of whether either country can reach x,z at all, so elsewhere nothing more is worked out. */
     static boolean region(long seed, int x, int z) {
-        return Noise.noise(seed + 81, x / 650.0, z / 650.0) > .58 || Noise.noise(seed + 82, x / 480.0, z / 480.0) > .66
+        return Noise.noise(seed + 82, x / 480.0, z / 480.0) > .66
                 || Stones.region(seed, x, z);
-    }
-
-    /** True where the coast is travertine; {@code base} is the land's height before it. */
-    static boolean travertine(long seed, int x, int z, Terrain.Climate climate, double base) {
-        return Settings.biome("travertine_coast") && base >= Terrain.SEA - 2 && base < Terrain.SEA + TIER * TIERS && climate.temperature() > -.1
-                && climate.continents() < .07 && climate.continents() > -.2 && Land.river(climate) > .05
-                && Noise.noise(seed + 81, x / 650.0, z / 650.0) > .58 && waterside(seed, x, z, climate);
-    }
-
-    private static boolean waterside(long seed, int x, int z, Terrain.Climate climate) {
-        // the edge of the ribbon wanders, so it does not copy the shore line
-        int reach = REACH + (int) ((Noise.noise(seed + 92, x / 47.0, z / 47.0) - .5) * 24);
-        for (int[] side : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {-1, -1}, {1, -1}, {-1, 1}}) {
-            int far = side[0] != 0 && side[1] != 0 ? reach * 7 / 10 : reach;
-            if (Land.base(seed, x + side[0] * far, z + side[1] * far, climate) < Terrain.SEA - 1) return true;
-        }
-        return false;
     }
 
     /** How fully a warren stands here, 0..1. */
@@ -48,62 +25,12 @@ final class Terraces {
                 * (1 - Noise.step(95, 115, base));
     }
 
-    /** The land's height with pools and knolls laid on {@code base}. */
+    /** The land's height with stones and knolls laid on {@code base}. */
     static double height(long seed, int x, int z, Terrain.Climate climate, double base) {
-        if (travertine(seed, x, z, climate, base)) {
-            int level = level(base);
-            return pool(seed, x, z, climate, level) ? level : level + 1;
-        }
         double field = Stones.share(seed, x, z, climate, base);
         if (field > 0) return Noise.lerp(base, Stones.level(seed, x, z), field);
         double share = warren(seed, x, z, climate, base);
         return share <= 0 ? base : base + share * rise(seed, x, z);
-    }
-
-    /** The block of the pool surface on a step: the lowest lies at sea level. */
-    private static int level(double base) {
-        return Terrain.SEA - 1 + TIER * Math.max(0, Math.min(TIERS - 1, (int) Math.floor((base - Terrain.SEA + 1) / TIER)));
-    }
-
-    /** The pool holding x,z: the hash of the nearest pool point, so pools tile the slope with no land between. */
-    private static long cell(long seed, int x, int z) {
-        double wx = x + (Noise.noise(seed + 83, x / 9.0, z / 9.0) - .5) * 5, wz = z + (Noise.noise(seed + 84, x / 9.0, z / 9.0) - .5) * 5;
-        int cellX = (int) Math.floor(wx / POOL), cellZ = (int) Math.floor(wz / POOL);
-        double best = Double.MAX_VALUE;
-        long found = 0;
-        for (int i = cellX - 1; i <= cellX + 1; i++) {
-            for (int k = cellZ - 1; k <= cellZ + 1; k++) {
-                long h = Noise.mix(seed, i, k, 85) >>> 1;
-                double dx = wx - (i + .2 + .6 * (h & 255) / 255.0) * POOL;
-                double dz = wz - (k + .2 + .6 * (h >>> 16 & 255) / 255.0) * POOL;
-                if (dx * dx + dz * dz < best) {
-                    best = dx * dx + dz * dz;
-                    found = h;
-                }
-            }
-        }
-        return found;
-    }
-
-    /** True where water lies: nothing lower beside it, and of two pools of one step only one side raises the wall. */
-    private static boolean pool(long seed, int x, int z, Terrain.Climate climate, int level) {
-        long own = cell(seed, x, z);
-        for (int[] side : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
-            double base = Land.base(seed, x + side[0], z + side[1], climate);
-            if (base < Terrain.SEA - 2) return false;
-            int beside = level(base);
-            if (beside < level) return false;
-            if (beside == level && cell(seed, x + side[0], z + side[1]) < own) return false;
-        }
-        return true;
-    }
-
-    /** Paints a travertine column: a calcite wall, or two blocks of water over a calcite floor. */
-    static void paintPool(long seed, Terrain.Column column, int x, int z, Terrain.Climate climate, int ground, double base) {
-        int minY = Terrain.Dim.OVERWORLD.minY, level = level(base);
-        Terrain.fill(column.blocks, ground - 4 - TIER - minY, ground - minY, CALCITE);
-        // a pool's ground is its water line; the water lies in it and in the block below
-        if (ground == level) Terrain.fill(column.blocks, level - 1 - minY, level + 1 - minY, WATER);
     }
 
     /** One knoll in each square: centre, direction of its length, half sizes, height and the hole through it. */

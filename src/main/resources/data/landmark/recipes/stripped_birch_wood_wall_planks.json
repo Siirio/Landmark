@@ -1,0 +1,14 @@
+{
+ "type": "minecraft:crafting_shapeless",
+ "category": "building",
+ "group": "birch_planks",
+ "ingredients": [
+  {
+   "item": "landmark:stripped_birch_wood_wall"
+  }
+ ],
+ "result": {
+  "item": "minecraft:birch_planks",
+  "count": 1
+ }
+}

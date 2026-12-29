@@ -15,6 +15,7 @@ The mod icon is `src/main/resources/icon.png`.
 - The terrain is a density function and a surface rule inside the vanilla noise generator, so Distant Horizons and Turbo for Distant Horizons read it
 - Overworld: vanilla's offset, factor and jaggedness shape the land; a preview landform sits in some of the 640-block cells. Inside its 224x224 square it is the baked scene block for block, moved up or down as a whole; the land outside leans to meet its border. Columns without a voxel in the preview stay natural. Caves every 2048 blocks, also one voxel per block
 - Trees: 9-10 block templates per built-in species (`data/landmark/trees.bin`, written by the preview page builder in `build/worldgen-preview/trees`), turned and mirrored; no roots, fallen logs or bushes; trees using vanilla trunk and foliage placers (saplings, other mods) get 10 heights and 3 crown widths
+- The bark shapes drop themselves; crafting gives planks of their wood: stairs 3, slab 2, wall, fence and trapdoor 1. Under TreeChop they shrink like logs. Mushroom stem shapes keep their old drops
 - Nether: Y 0..384. End: Y 0..384, sunken arena (twice the preview size) in the centre, islands from 1000 blocks out. Nether and End landmarks are one voxel per block
 - Inside a landmark no other feature, carver, noise cave or surface structure places anything
 - `SiteCheck`: a structure from any mod is not started where, anywhere under its rigid pieces, the land stands more than 10 blocks (16 where the structure shapes the land) above or below a floor, or a landmark is in the way

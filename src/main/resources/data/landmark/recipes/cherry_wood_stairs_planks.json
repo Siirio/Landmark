@@ -1,0 +1,14 @@
+{
+ "type": "minecraft:crafting_shapeless",
+ "category": "building",
+ "group": "cherry_planks",
+ "ingredients": [
+  {
+   "item": "landmark:cherry_wood_stairs"
+  }
+ ],
+ "result": {
+  "item": "minecraft:cherry_planks",
+  "count": 3
+ }
+}

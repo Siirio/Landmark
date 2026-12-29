@@ -6,6 +6,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
@@ -27,7 +29,7 @@ import net.minecraftforge.registries.RegistryObject;
 
 /**
  * The wood shapes the trees are built from: stairs, slabs, walls, fences and trapdoors wearing a log's bark. They
- * keep the form the tree gave them, carry the log's name and drop part of a log (see the loot tables).
+ * keep the form the tree gave them, carry the log's name and drop themselves; crafting turns them into planks.
  */
 final class BarkBlocks {
     private static final Map<String, RegistryObject<Block>> ALL = new HashMap<>();
@@ -52,8 +54,23 @@ final class BarkBlocks {
         }
     }
 
-    static java.util.List<Block> all() {
-        return ALL.values().stream().map(RegistryObject::get).toList();
+    /** The full log each shape is drawn as while it is being chopped. */
+    static Map<Block, BlockState> stripped() {
+        Map<String, Block> logs = Map.of("oak", Blocks.STRIPPED_OAK_LOG, "birch", Blocks.STRIPPED_BIRCH_LOG,
+                "spruce", Blocks.STRIPPED_SPRUCE_LOG, "jungle", Blocks.STRIPPED_JUNGLE_LOG,
+                "acacia", Blocks.STRIPPED_ACACIA_LOG, "cherry", Blocks.STRIPPED_CHERRY_LOG,
+                "mangrove", Blocks.STRIPPED_MANGROVE_LOG, "mushroom", Blocks.MUSHROOM_STEM);
+        Map<Block, BlockState> stripped = new HashMap<>();
+        ALL.forEach((name, block) -> {
+            String wood = name.startsWith("stripped_") ? name.substring("stripped_".length()) : name;
+            stripped.put(block.get(), logs.get(wood.substring(0, wood.indexOf('_'))).defaultBlockState());
+        });
+        return stripped;
+    }
+
+    /** The shapes are items too, so a broken or felled one can be carried and crafted. */
+    static void items(DeferredRegister<Item> items) {
+        ALL.forEach((name, block) -> items.register(name, () -> new BlockItem(block.get(), new Item.Properties())));
     }
 
     private static void add(DeferredRegister<Block> blocks, String name, java.util.function.Supplier<Block> block) {

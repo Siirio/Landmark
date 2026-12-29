@@ -236,9 +236,7 @@ final class Land {
         }
         // pools and holes belong to untouched land, never to a landmark's levelled floor
         boolean untouched = ground == (int) Terraces.height(seed, x, z, climate, base);
-        if (untouched && Terraces.travertine(seed, x, z, climate, base)) {
-            Terraces.paintPool(seed, column, x, z, climate, ground, base);
-        } else if (untouched && Terraces.warren(seed, x, z, climate, base) > .5) {
+        if (untouched && Terraces.warren(seed, x, z, climate, base) > .5) {
             Terraces.bore(seed, column, x, z, base);
         } else {
             pillar(seed, column, x, z, climate);

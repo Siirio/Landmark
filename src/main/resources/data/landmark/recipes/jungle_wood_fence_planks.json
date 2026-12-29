@@ -1,0 +1,14 @@
+{
+ "type": "minecraft:crafting_shapeless",
+ "category": "building",
+ "group": "jungle_planks",
+ "ingredients": [
+  {
+   "item": "landmark:jungle_wood_fence"
+  }
+ ],
+ "result": {
+  "item": "minecraft:jungle_planks",
+  "count": 1
+ }
+}

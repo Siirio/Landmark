@@ -53,10 +53,11 @@ public final class Landmark {
         RULES.register(bus);
         FEATURES.register(bus);
         BarkBlocks.register(BLOCKS);
+        BarkBlocks.items(ITEMS);
         Saplings.register(bus, BLOCKS, ITEMS);
         BLOCKS.register(bus);
         ITEMS.register(bus);
-        bus.addListener((InterModEnqueueEvent event) -> TreeChopShapes.send(BarkBlocks.all()));
+        bus.addListener((InterModEnqueueEvent event) -> TreeChopShapes.send(BarkBlocks.stripped()));
         MinecraftForge.EVENT_BUS.addListener((RegisterCommandsEvent event) -> LocateLandmark.register(event.getDispatcher()));
         MinecraftForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> {
             Terrain.clear();

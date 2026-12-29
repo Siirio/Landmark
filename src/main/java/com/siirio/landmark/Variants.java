@@ -48,7 +48,6 @@ public final class Variants {
 
     private static final ResourceKey<Biome> SHORE = key(Landmark.ID, "windswept_shore");
     private static final ResourceKey<Biome> RIVERWOOD = key(Landmark.ID, "waterside_taiga");
-    private static final ResourceKey<Biome> TRAVERTINE = key(Landmark.ID, "travertine_coast");
     private static final ResourceKey<Biome> WARRENS = key(Landmark.ID, "exposed_rabbit_holes");
     private static final ResourceKey<Biome> STONES = key(Landmark.ID, "standing_stones");
     /** Where the dense waterside taiga may take over a river's banks. */
@@ -152,7 +151,6 @@ public final class Variants {
         if (!KEEPS_ITS_PLACE.contains(base) && Terraces.region(seed, x, z)) {
             Terrain.Climate here = climates.at(x, z);
             double land = Land.base(seed, x, z, here);
-            if (Terraces.travertine(seed, x, z, here, land)) return ALL.get(TRAVERTINE);
             if (Terraces.warren(seed, x, z, here, land) > .5) return ALL.get(WARRENS);
         }
         // a ribbon along the water: cool country, on stretches of river and lake rather than all of them

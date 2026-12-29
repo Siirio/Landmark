@@ -1,0 +1,14 @@
+{
+ "type": "minecraft:crafting_shapeless",
+ "category": "building",
+ "group": "acacia_planks",
+ "ingredients": [
+  {
+   "item": "landmark:acacia_wood_trapdoor"
+  }
+ ],
+ "result": {
+  "item": "minecraft:acacia_planks",
+  "count": 1
+ }
+}

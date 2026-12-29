@@ -1,0 +1,14 @@
+{
+ "type": "minecraft:crafting_shapeless",
+ "category": "building",
+ "group": "spruce_planks",
+ "ingredients": [
+  {
+   "item": "landmark:spruce_wood_wall"
+  }
+ ],
+ "result": {
+  "item": "minecraft:spruce_planks",
+  "count": 1
+ }
+}

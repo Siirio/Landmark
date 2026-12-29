@@ -1,0 +1,14 @@
+{
+ "type": "minecraft:crafting_shapeless",
+ "category": "building",
+ "group": "mangrove_planks",
+ "ingredients": [
+  {
+   "item": "landmark:mangrove_wood_fence"
+  }
+ ],
+ "result": {
+  "item": "minecraft:mangrove_planks",
+  "count": 1
+ }
+}

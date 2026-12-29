@@ -3,16 +3,25 @@
  "pools": [
   {
    "rolls": 1,
-   "conditions": [
-    {
-     "condition": "minecraft:random_chance",
-     "chance": 0.5
-    }
-   ],
    "entries": [
     {
      "type": "minecraft:item",
-     "name": "minecraft:mangrove_log"
+     "name": "landmark:mangrove_wood_slab",
+     "functions": [
+      {
+       "function": "minecraft:set_count",
+       "count": 2,
+       "conditions": [
+        {
+         "condition": "minecraft:block_state_property",
+         "block": "landmark:mangrove_wood_slab",
+         "properties": {
+          "type": "double"
+         }
+        }
+       ]
+      }
+     ]
     }
    ]
   }
