@@ -1,0 +1,6 @@
+{
+ "parent": "minecraft:block/wall_inventory",
+ "textures": {
+  "wall": "vinery:block/dark_cherry_log_side"
+ }
+}

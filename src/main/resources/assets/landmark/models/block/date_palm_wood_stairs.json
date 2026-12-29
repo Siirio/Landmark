@@ -1,0 +1,8 @@
+{
+ "parent": "minecraft:block/stairs",
+ "textures": {
+  "bottom": "spawn:block/date_log",
+  "top": "spawn:block/date_log",
+  "side": "spawn:block/date_log"
+ }
+}

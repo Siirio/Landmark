@@ -2,8 +2,10 @@ package com.siirio.landmark;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.BlockItem;
@@ -25,14 +27,26 @@ import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.block.state.properties.WallSide;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraftforge.registries.DeferredRegister;
+import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
 
 /**
  * The wood shapes the trees are built from: stairs, slabs, walls, fences and trapdoors wearing a log's bark. They
  * keep the form the tree gave them, carry the log's name and drop themselves; crafting turns them into planks.
+ * Other mods' woods get the same shapes; they behave as oak and take their log's name when that mod is installed.
  */
 final class BarkBlocks {
     private static final Map<String, RegistryObject<Block>> ALL = new HashMap<>();
+    /** The log of every other mod's wood, by the name its shapes carry. */
+    static final Map<String, ResourceLocation> MOD_LOGS = Map.of(
+            "vinery_apple_wood", new ResourceLocation("vinery", "apple_log"),
+            "vinery_cherry_wood", new ResourceLocation("vinery", "dark_cherry_log"),
+            "pale_oak_wood", new ResourceLocation("minecraft", "pale_oak_log"),
+            "poplar_wood", new ResourceLocation("minecraft", "poplar_log"),
+            "cedar_wood", new ResourceLocation("blastfromthepast", "cedar_log"),
+            "cypress_wood", new ResourceLocation("wildscapes", "cypress_log"),
+            "date_palm_wood", new ResourceLocation("spawn", "date_log"),
+            "beach_palm_wood", new ResourceLocation("beachparty", "palm_log"));
 
     private BarkBlocks() {
     }
@@ -46,12 +60,25 @@ final class BarkBlocks {
         for (Object[] wood : woods) {
             String name = (String) wood[0];
             Block log = (Block) wood[1];
-            add(blocks, name + "_stairs", () -> new Stairs(log));
-            add(blocks, name + "_slab", () -> new Slab(log));
-            add(blocks, name + "_wall", () -> new Wall(log));
-            add(blocks, name + "_fence", () -> new Fence(log));
-            add(blocks, name + "_trapdoor", () -> new Trapdoor(log));
+            shapes(blocks, name, log, () -> log);
         }
+        MOD_LOGS.keySet().stream().sorted()
+                .forEach(name -> shapes(blocks, name, Blocks.OAK_LOG, () -> modLog(name)));
+    }
+
+    /** Shapes of one wood: they behave as {@code material} and carry the name of {@code log}. */
+    private static void shapes(DeferredRegister<Block> blocks, String name, Block material, Supplier<Block> log) {
+        add(blocks, name + "_stairs", () -> new Stairs(material, log));
+        add(blocks, name + "_slab", () -> new Slab(material, log));
+        add(blocks, name + "_wall", () -> new Wall(material, log));
+        add(blocks, name + "_fence", () -> new Fence(material, log));
+        add(blocks, name + "_trapdoor", () -> new Trapdoor(material, log));
+    }
+
+    /** Another mod's log, or oak where that mod is absent. */
+    private static Block modLog(String name) {
+        ResourceLocation id = MOD_LOGS.get(name);
+        return ForgeRegistries.BLOCKS.containsKey(id) ? ForgeRegistries.BLOCKS.getValue(id) : Blocks.OAK_LOG;
     }
 
     /** The full log each shape is drawn as while it is being chopped. */
@@ -62,10 +89,21 @@ final class BarkBlocks {
                 "mangrove", Blocks.STRIPPED_MANGROVE_LOG, "mushroom", Blocks.MUSHROOM_STEM);
         Map<Block, BlockState> stripped = new HashMap<>();
         ALL.forEach((name, block) -> {
+            String full = name.substring(0, name.lastIndexOf('_'));
+            if (MOD_LOGS.containsKey(full)) {
+                stripped.put(block.get(), strippedModLog(full).defaultBlockState());
+                return;
+            }
             String wood = name.startsWith("stripped_") ? name.substring("stripped_".length()) : name;
             stripped.put(block.get(), logs.get(wood.substring(0, wood.indexOf('_'))).defaultBlockState());
         });
         return stripped;
+    }
+
+    private static Block strippedModLog(String name) {
+        ResourceLocation log = MOD_LOGS.get(name);
+        ResourceLocation stripped = new ResourceLocation(log.getNamespace(), "stripped_" + log.getPath());
+        return ForgeRegistries.BLOCKS.containsKey(stripped) ? ForgeRegistries.BLOCKS.getValue(stripped) : modLog(name);
     }
 
     /** The shapes are items too, so a broken or felled one can be carried and crafted. */
@@ -73,7 +111,7 @@ final class BarkBlocks {
         ALL.forEach((name, block) -> items.register(name, () -> new BlockItem(block.get(), new Item.Properties())));
     }
 
-    private static void add(DeferredRegister<Block> blocks, String name, java.util.function.Supplier<Block> block) {
+    private static void add(DeferredRegister<Block> blocks, String name, Supplier<Block> block) {
         ALL.put(name, blocks.register(name, block));
     }
 
@@ -103,10 +141,10 @@ final class BarkBlocks {
     }
 
     private static final class Stairs extends StairBlock {
-        private final Block log;
+        private final Supplier<Block> log;
 
-        Stairs(Block log) {
-            super(log::defaultBlockState, like(log));
+        Stairs(Block material, Supplier<Block> log) {
+            super(material::defaultBlockState, like(material));
             this.log = log;
         }
 
@@ -118,29 +156,29 @@ final class BarkBlocks {
 
         @Override
         public String getDescriptionId() {
-            return log.getDescriptionId();
+            return log.get().getDescriptionId();
         }
     }
 
     private static final class Slab extends SlabBlock {
-        private final Block log;
+        private final Supplier<Block> log;
 
-        Slab(Block log) {
-            super(like(log));
+        Slab(Block material, Supplier<Block> log) {
+            super(like(material));
             this.log = log;
         }
 
         @Override
         public String getDescriptionId() {
-            return log.getDescriptionId();
+            return log.get().getDescriptionId();
         }
     }
 
     private static final class Wall extends WallBlock {
-        private final Block log;
+        private final Supplier<Block> log;
 
-        Wall(Block log) {
-            super(like(log));
+        Wall(Block material, Supplier<Block> log) {
+            super(like(material));
             this.log = log;
         }
 
@@ -159,15 +197,15 @@ final class BarkBlocks {
 
         @Override
         public String getDescriptionId() {
-            return log.getDescriptionId();
+            return log.get().getDescriptionId();
         }
     }
 
     private static final class Fence extends FenceBlock {
-        private final Block log;
+        private final Supplier<Block> log;
 
-        Fence(Block log) {
-            super(like(log));
+        Fence(Block material, Supplier<Block> log) {
+            super(like(material));
             this.log = log;
         }
 
@@ -185,15 +223,15 @@ final class BarkBlocks {
 
         @Override
         public String getDescriptionId() {
-            return log.getDescriptionId();
+            return log.get().getDescriptionId();
         }
     }
 
     private static final class Trapdoor extends TrapDoorBlock {
-        private final Block log;
+        private final Supplier<Block> log;
 
-        Trapdoor(Block log) {
-            super(like(log), BlockSetType.OAK);
+        Trapdoor(Block material, Supplier<Block> log) {
+            super(like(material), BlockSetType.OAK);
             this.log = log;
         }
 
@@ -211,7 +249,7 @@ final class BarkBlocks {
 
         @Override
         public String getDescriptionId() {
-            return log.getDescriptionId();
+            return log.get().getDescriptionId();
         }
     }
 }

@@ -35,33 +35,35 @@ final class Templates {
 
     static {
         int widest = 0;
-        try (InputStream raw = Templates.class.getResourceAsStream("/data/landmark/trees.bin");
-             DataInputStream in = new DataInputStream(new GZIPInputStream(raw))) {
-            for (int species = in.readInt(); species > 0; species--) {
-                String name = in.readUTF();
-                Shape[] shapes = new Shape[in.readUnsignedShort()];
-                for (int i = 0; i < shapes.length; i++) {
-                    String[] palette = new String[in.readUnsignedByte()];
-                    for (int k = 0; k < palette.length; k++) palette[k] = in.readUTF();
-                    int count = in.readInt(), reach = 0;
-                    byte[] x = new byte[count], z = new byte[count], block = new byte[count];
-                    short[] y = new short[count];
-                    for (int k = 0; k < count; k++) {
-                        x[k] = in.readByte();
-                        y[k] = in.readShort();
-                        z[k] = in.readByte();
-                        block[k] = in.readByte();
-                        reach = Math.max(reach, Math.max(Math.abs(x[k]), Math.abs(z[k])));
+        for (String file : new String[]{"/data/landmark/trees.bin", "/data/landmark/mod_trees.bin"}) {
+            try (InputStream raw = Templates.class.getResourceAsStream(file);
+                 DataInputStream in = new DataInputStream(new GZIPInputStream(raw))) {
+                for (int species = in.readInt(); species > 0; species--) {
+                    String name = in.readUTF();
+                    Shape[] shapes = new Shape[in.readUnsignedShort()];
+                    for (int i = 0; i < shapes.length; i++) {
+                        String[] palette = new String[in.readUnsignedByte()];
+                        for (int k = 0; k < palette.length; k++) palette[k] = in.readUTF();
+                        int count = in.readInt(), reach = 0;
+                        byte[] x = new byte[count], z = new byte[count], block = new byte[count];
+                        short[] y = new short[count];
+                        for (int k = 0; k < count; k++) {
+                            x[k] = in.readByte();
+                            y[k] = in.readShort();
+                            z[k] = in.readByte();
+                            block[k] = in.readByte();
+                            reach = Math.max(reach, Math.max(Math.abs(x[k]), Math.abs(z[k])));
+                        }
+                        palette = limbs(palette, x, y, z, block);
+                        byte[] distance = reachLeaves(x, y, z, block, palette);
+                        shapes[i] = new Shape(palette, x, y, z, block, reach, distance, axes(palette, x, y, z, block));
+                        widest = Math.max(widest, reach);
                     }
-                    palette = limbs(palette, x, y, z, block);
-                    byte[] distance = reachLeaves(x, y, z, block, palette);
-                    shapes[i] = new Shape(palette, x, y, z, block, reach, distance, axes(palette, x, y, z, block));
-                    widest = Math.max(widest, reach);
+                    SPECIES.put(name, shapes);
                 }
-                SPECIES.put(name, shapes);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
             }
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
         }
         Shape[] umbrellas = new Shape[12];
         for (int i = 0; i < umbrellas.length; i++) {
@@ -290,6 +292,8 @@ final class Templates {
 
     /** L: is the species' own leaf, which a biome may replace; F: is always that leaf; wood is placed as logs. */
     private static BlockState state(Canvas c, String block) {
+        BlockState mod = ModTrees.state(block);
+        if (mod != null) return mod;
         if (block.startsWith("L:")) {
             Leaf own = Leaf.valueOf(block.substring(2).toUpperCase(java.util.Locale.ROOT));
             Leaf leaf = c.dye != null ? c.dye : own;

@@ -1,0 +1,20 @@
+{
+ "type": "minecraft:crafting_shapeless",
+ "category": "building",
+ "group": "oak_planks",
+ "ingredients": [
+  {
+   "item": "landmark:vinery_apple_wood_wall"
+  }
+ ],
+ "result": {
+  "item": "minecraft:oak_planks",
+  "count": 1
+ },
+ "conditions": [
+  {
+   "type": "forge:mod_loaded",
+   "modid": "vinery"
+  }
+ ]
+}

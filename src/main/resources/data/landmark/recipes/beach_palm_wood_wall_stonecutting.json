@@ -1,0 +1,19 @@
+{
+ "type": "minecraft:stonecutting",
+ "ingredient": [
+  {
+   "item": "beachparty:palm_log"
+  },
+  {
+   "item": "beachparty:palm_wood"
+  }
+ ],
+ "result": "landmark:beach_palm_wood_wall",
+ "count": 4,
+ "conditions": [
+  {
+   "type": "forge:mod_loaded",
+   "modid": "beachparty"
+  }
+ ]
+}

@@ -1,6 +1,7 @@
 package com.siirio.landmark.mixin;
 
 import com.siirio.landmark.Columns;
+import com.siirio.landmark.ModTrees;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.WorldGenRegion;
 import net.minecraft.util.RandomSource;
@@ -27,5 +28,15 @@ public abstract class ConfiguredFeatureMixin {
                 && Columns.landmark(region.getLevel().getChunkSource().randomState(), pos.getX(), pos.getY(), pos.getZ())) {
             cir.setReturnValue(false);
         }
+    }
+
+    /** Another mod's tree, from the world or from its sapling, grows our shape instead. */
+    @Inject(method = "place", at = @At("HEAD"), cancellable = true)
+    private void landmark$modTree(WorldGenLevel level, ChunkGenerator generator, RandomSource random,
+                                  BlockPos pos, CallbackInfoReturnable<Boolean> cir) {
+        // the landmark check below may already have refused this feature
+        if (cir.isCancelled()) return;
+        Boolean grown = ModTrees.grow((ConfiguredFeature<?, ?>) (Object) this, level, random, pos);
+        if (grown != null) cir.setReturnValue(grown);
     }
 }

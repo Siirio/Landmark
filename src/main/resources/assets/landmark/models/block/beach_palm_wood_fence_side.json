@@ -1,0 +1,6 @@
+{
+ "parent": "minecraft:block/fence_side",
+ "textures": {
+  "texture": "beachparty:block/palm_log_side"
+ }
+}

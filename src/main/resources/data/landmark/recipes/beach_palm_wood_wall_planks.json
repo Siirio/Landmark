@@ -1,0 +1,20 @@
+{
+ "type": "minecraft:crafting_shapeless",
+ "category": "building",
+ "group": "palm_planks",
+ "ingredients": [
+  {
+   "item": "landmark:beach_palm_wood_wall"
+  }
+ ],
+ "result": {
+  "item": "beachparty:palm_planks",
+  "count": 1
+ },
+ "conditions": [
+  {
+   "type": "forge:mod_loaded",
+   "modid": "beachparty"
+  }
+ ]
+}

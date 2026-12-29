@@ -78,12 +78,16 @@ final class Canvas {
     /** A tree whose foot would hang further than this over the ground is not grown at all. */
     static final int DEEPEST = 5;
 
+    /** Where to note every block the tree is given, for a caller that hangs things on it; null otherwise. */
+    java.util.List<BlockPos> placed;
+
     private boolean set(int x, int y, int z, BlockState state, boolean log) {
         if (x < minX - margin || x > minX + 15 + margin || z < minZ - margin || z > minZ + 15 + margin || level.isOutsideBuildHeight(y)) return false;
         BlockState old = level.getBlockState(pos.set(x, y, z));
         // a trunk also takes the place of the biome's flowers and shrubs, or it would have holes
         if (old.isAir() || old.canBeReplaced() || log && (old.is(BlockTags.LEAVES) || old.is(BlockTags.FLOWERS))) {
             level.setBlock(pos, state, 2 | 16);
+            if (placed != null) placed.add(pos.immutable());
             return true;
         }
         return false;

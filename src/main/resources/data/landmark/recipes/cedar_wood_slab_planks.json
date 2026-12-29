@@ -1,0 +1,20 @@
+{
+ "type": "minecraft:crafting_shapeless",
+ "category": "building",
+ "group": "spruce_planks",
+ "ingredients": [
+  {
+   "item": "landmark:cedar_wood_slab"
+  }
+ ],
+ "result": {
+  "item": "minecraft:spruce_planks",
+  "count": 2
+ },
+ "conditions": [
+  {
+   "type": "forge:mod_loaded",
+   "modid": "blastfromthepast"
+  }
+ ]
+}

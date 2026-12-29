@@ -1,0 +1,13 @@
+{
+ "variants": {
+  "type=bottom": {
+   "model": "landmark:block/beach_palm_wood_slab"
+  },
+  "type=double": {
+   "model": "landmark:block/beach_palm_wood_full"
+  },
+  "type=top": {
+   "model": "landmark:block/beach_palm_wood_slab_top"
+  }
+ }
+}

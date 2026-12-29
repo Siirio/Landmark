@@ -1,0 +1,8 @@
+{
+ "parent": "minecraft:block/stairs",
+ "textures": {
+  "bottom": "wildscapes:block/cypress_log",
+  "top": "wildscapes:block/cypress_log",
+  "side": "wildscapes:block/cypress_log"
+ }
+}

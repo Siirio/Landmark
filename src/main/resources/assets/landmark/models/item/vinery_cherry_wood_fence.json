@@ -1,0 +1,6 @@
+{
+ "parent": "minecraft:block/fence_inventory",
+ "textures": {
+  "texture": "vinery:block/dark_cherry_log_side"
+ }
+}

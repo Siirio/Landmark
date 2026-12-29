@@ -1,0 +1,8 @@
+{
+ "parent": "minecraft:block/stairs",
+ "textures": {
+  "bottom": "beachparty:block/palm_log_side",
+  "top": "beachparty:block/palm_log_side",
+  "side": "beachparty:block/palm_log_side"
+ }
+}

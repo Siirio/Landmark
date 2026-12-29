@@ -1,0 +1,16 @@
+{
+ "type": "minecraft:stonecutting",
+ "ingredient": [
+  {
+   "item": "spawn:date_log"
+  }
+ ],
+ "result": "landmark:date_palm_wood_slab",
+ "count": 2,
+ "conditions": [
+  {
+   "type": "forge:mod_loaded",
+   "modid": "spawn"
+  }
+ ]
+}

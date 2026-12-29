@@ -1,0 +1,14 @@
+{
+ "type": "minecraft:block",
+ "pools": [
+  {
+   "rolls": 1,
+   "entries": [
+    {
+     "type": "minecraft:item",
+     "name": "landmark:date_palm_wood_stairs"
+    }
+   ]
+  }
+ ]
+}

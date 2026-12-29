@@ -1,0 +1,19 @@
+{
+ "type": "minecraft:stonecutting",
+ "ingredient": [
+  {
+   "item": "wildscapes:cypress_log"
+  },
+  {
+   "item": "wildscapes:cypress_wood"
+  }
+ ],
+ "result": "landmark:cypress_wood_trapdoor",
+ "count": 4,
+ "conditions": [
+  {
+   "type": "forge:mod_loaded",
+   "modid": "wildscapes"
+  }
+ ]
+}

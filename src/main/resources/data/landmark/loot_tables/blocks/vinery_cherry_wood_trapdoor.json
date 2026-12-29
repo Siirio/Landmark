@@ -1,0 +1,14 @@
+{
+ "type": "minecraft:block",
+ "pools": [
+  {
+   "rolls": 1,
+   "entries": [
+    {
+     "type": "minecraft:item",
+     "name": "landmark:vinery_cherry_wood_trapdoor"
+    }
+   ]
+  }
+ ]
+}

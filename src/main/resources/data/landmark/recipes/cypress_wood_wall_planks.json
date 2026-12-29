@@ -1,0 +1,20 @@
+{
+ "type": "minecraft:crafting_shapeless",
+ "category": "building",
+ "group": "cypress_planks",
+ "ingredients": [
+  {
+   "item": "landmark:cypress_wood_wall"
+  }
+ ],
+ "result": {
+  "item": "wildscapes:cypress_planks",
+  "count": 1
+ },
+ "conditions": [
+  {
+   "type": "forge:mod_loaded",
+   "modid": "wildscapes"
+  }
+ ]
+}

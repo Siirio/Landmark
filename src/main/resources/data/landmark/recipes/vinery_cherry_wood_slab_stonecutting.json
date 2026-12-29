@@ -1,0 +1,19 @@
+{
+ "type": "minecraft:stonecutting",
+ "ingredient": [
+  {
+   "item": "vinery:dark_cherry_log"
+  },
+  {
+   "item": "vinery:dark_cherry_wood"
+  }
+ ],
+ "result": "landmark:vinery_cherry_wood_slab",
+ "count": 2,
+ "conditions": [
+  {
+   "type": "forge:mod_loaded",
+   "modid": "vinery"
+  }
+ ]
+}

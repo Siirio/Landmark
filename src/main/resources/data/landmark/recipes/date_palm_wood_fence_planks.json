@@ -1,0 +1,20 @@
+{
+ "type": "minecraft:crafting_shapeless",
+ "category": "building",
+ "group": "date_planks",
+ "ingredients": [
+  {
+   "item": "landmark:date_palm_wood_fence"
+  }
+ ],
+ "result": {
+  "item": "spawn:date_planks",
+  "count": 1
+ },
+ "conditions": [
+  {
+   "type": "forge:mod_loaded",
+   "modid": "spawn"
+  }
+ ]
+}

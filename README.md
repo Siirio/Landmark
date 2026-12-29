@@ -49,3 +49,5 @@ The mod icon is `src/main/resources/icon.png`.
 
 - Nothing was launched: generation speed, looks in game, DH and Turbo are unmeasured
 - References to Terralith and Oh The Biomes We've Gone in other modules and pack configs are not repointed
+
+Trees of Vinery, VanillaBackport, Blast from the Past, Wildscapes, Spawn and Beachparty grow Landmark's shapes from their own logs and leaves, from saplings and in the world.

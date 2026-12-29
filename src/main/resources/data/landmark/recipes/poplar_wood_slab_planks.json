@@ -1,0 +1,20 @@
+{
+ "type": "minecraft:crafting_shapeless",
+ "category": "building",
+ "group": "poplar_planks",
+ "ingredients": [
+  {
+   "item": "landmark:poplar_wood_slab"
+  }
+ ],
+ "result": {
+  "item": "minecraft:poplar_planks",
+  "count": 2
+ },
+ "conditions": [
+  {
+   "type": "forge:mod_loaded",
+   "modid": "vanillabackport"
+  }
+ ]
+}

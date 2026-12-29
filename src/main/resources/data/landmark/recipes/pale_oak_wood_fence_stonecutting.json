@@ -1,0 +1,19 @@
+{
+ "type": "minecraft:stonecutting",
+ "ingredient": [
+  {
+   "item": "minecraft:pale_oak_log"
+  },
+  {
+   "item": "minecraft:pale_oak_wood"
+  }
+ ],
+ "result": "landmark:pale_oak_wood_fence",
+ "count": 4,
+ "conditions": [
+  {
+   "type": "forge:mod_loaded",
+   "modid": "vanillabackport"
+  }
+ ]
+}
