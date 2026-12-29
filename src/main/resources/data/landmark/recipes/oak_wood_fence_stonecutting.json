@@ -1,0 +1,13 @@
+{
+ "type": "minecraft:stonecutting",
+ "ingredient": [
+  {
+   "item": "minecraft:oak_log"
+  },
+  {
+   "item": "minecraft:oak_wood"
+  }
+ ],
+ "result": "landmark:oak_wood_fence",
+ "count": 4
+}

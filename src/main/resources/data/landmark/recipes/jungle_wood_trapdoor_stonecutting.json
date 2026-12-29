@@ -1,0 +1,13 @@
+{
+ "type": "minecraft:stonecutting",
+ "ingredient": [
+  {
+   "item": "minecraft:jungle_log"
+  },
+  {
+   "item": "minecraft:jungle_wood"
+  }
+ ],
+ "result": "landmark:jungle_wood_trapdoor",
+ "count": 4
+}

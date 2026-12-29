@@ -1,0 +1,13 @@
+{
+ "type": "minecraft:stonecutting",
+ "ingredient": [
+  {
+   "item": "minecraft:birch_log"
+  },
+  {
+   "item": "minecraft:birch_wood"
+  }
+ ],
+ "result": "landmark:birch_wood_wall",
+ "count": 4
+}

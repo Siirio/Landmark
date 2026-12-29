@@ -1,0 +1,13 @@
+{
+ "type": "minecraft:stonecutting",
+ "ingredient": [
+  {
+   "item": "minecraft:mangrove_log"
+  },
+  {
+   "item": "minecraft:mangrove_wood"
+  }
+ ],
+ "result": "landmark:mangrove_wood_stairs",
+ "count": 1
+}

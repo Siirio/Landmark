@@ -1,0 +1,13 @@
+{
+ "type": "minecraft:stonecutting",
+ "ingredient": [
+  {
+   "item": "minecraft:spruce_log"
+  },
+  {
+   "item": "minecraft:spruce_wood"
+  }
+ ],
+ "result": "landmark:spruce_wood_trapdoor",
+ "count": 4
+}

@@ -1,0 +1,13 @@
+{
+ "type": "minecraft:stonecutting",
+ "ingredient": [
+  {
+   "item": "minecraft:cherry_log"
+  },
+  {
+   "item": "minecraft:cherry_wood"
+  }
+ ],
+ "result": "landmark:cherry_wood_slab",
+ "count": 2
+}
