@@ -21,9 +21,8 @@ final class Realms {
     /** How far outside its square an island that reaches the edge thins out. */
     private static final int END_TAIL = 48;
     private static final int HALF = Scene.N / 2;
-    /** The sunken arena stays twice the preview's size, for the dragon fight built around it. */
+    /** Inside this square vanilla's own island never shows; the arena itself is half as wide. */
     private static final int ARENA_HALF = Scene.N;
-    private static final float[] ARENA = Terrain.heights(Terrain.Dim.END, y -> y < 48 ? 48 - (48 - y) * 1.8 : y);
     private static final Map<String, Integer> ROOF = new ConcurrentHashMap<>();
 
     private Realms() {
@@ -199,16 +198,9 @@ final class Realms {
         double weight = 1 - Noise.step(ARENA_HALF, END_JITTER, out);
         if (weight <= 0) return;
         float[] occupancy = scratch.occupancy;
-        if (out >= ARENA_HALF) {
-            java.util.Arrays.fill(occupancy, 0, Terrain.Dim.END.height, 0);
-            java.util.Arrays.fill(scratch.material, (byte) 0);
-        } else {
-            // the arena sits so the vanilla spawn platform at (100, 49, 0) lands just above the crater slope
-            Terrain.sample(Scene.get(site.id()), (site.localX(x, z) + ARENA_HALF) / 2 - .5,
-                    (site.localZ(x, z) + ARENA_HALF) / 2 - .5, -88, ARENA, 0, Terrain.Dim.END.height, occupancy,
-                    scratch.material, scratch);
-            taper(occupancy, (ARENA_HALF - out - 28 * Noise.noise(seed + 53, x / 23.0, z / 23.0)) / 48);
-        }
+        java.util.Arrays.fill(occupancy, 0, Terrain.Dim.END.height, 0);
+        java.util.Arrays.fill(scratch.material, (byte) 0);
+        EndArena.column(x - site.centreX(), z - site.centreZ(), occupancy, scratch.material);
         write(column, occupancy, scratch.material, weight);
     }
 
