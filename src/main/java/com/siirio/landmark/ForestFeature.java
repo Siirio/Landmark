@@ -1,7 +1,9 @@
 package com.siirio.landmark;
 
 import java.util.Random;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
@@ -100,6 +102,7 @@ public final class ForestFeature extends Feature<NoneFeatureConfiguration> {
                 || Math.abs(Columns.ground(random, x, z - 3) - ground) > 3) {
             return;
         }
+        if (!standing(level, canvas, x, ground, z)) return;
         canvas.random = r;
         canvas.dye = forest.dye();
         canvas.look = canvas.dye == null ? -1 : Math.floorMod(key.location().getPath().hashCode(), 1000);
@@ -118,11 +121,28 @@ public final class ForestFeature extends Feature<NoneFeatureConfiguration> {
         }
     }
 
+    /**
+     * The column's ground is what the noise made; carvers and stream channels cut it afterwards, so the real
+     * blocks under the trunk are read too. Every chunk beside the root's own reads the same ones; farther chunks
+     * cannot see them. The trunk keeps off its chunk's edge, so its neighbours are inside the same chunk.
+     */
+    private static boolean standing(WorldGenLevel level, Canvas canvas, int x, int ground, int z) {
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        if (Math.abs((x >> 4) - (canvas.minX >> 4)) > 1 || Math.abs((z >> 4) - (canvas.minZ >> 4)) > 1) return true;
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                BlockState under = level.getBlockState(pos.set(x + dx, ground - 1, z + dz));
+                if (under.isAir() || !under.getFluidState().isEmpty()) return false;
+            }
+        }
+        return true;
+    }
+
     private void great(Canvas canvas, FeaturePlaceContext<NoneFeatureConfiguration> context, RandomState random, Random r,
                        Forest forest, int x, int z, long terrain, TerrainFunction function) {
         if (Landforms.inLandform(terrain, x, z, function)) return;
         int ground = Columns.ground(random, x, z);
-        if (ground <= context.chunkGenerator().getSeaLevel() || ground > 250) return;
+        if (ground <= context.chunkGenerator().getSeaLevel() || ground > 250 || !standing(context.level(), canvas, x, ground, z)) return;
         canvas.random = r;
         canvas.dye = null;
         canvas.look = -1;
