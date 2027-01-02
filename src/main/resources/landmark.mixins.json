@@ -23,7 +23,8 @@
     "LeafVineGrowthMixin",
     "CarverMixin",
     "ConfiguredFeatureMixin",
-    "NetherCarverMixin"
+    "NetherCarverMixin",
+    "TrackIceMixin"
   ],
   "injectors": {
     "defaultRequire": 1

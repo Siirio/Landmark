@@ -47,6 +47,13 @@ public final class Columns {
         return function != null && function.dim == Terrain.Dim.OVERWORLD;
     }
 
+    /** True on the rectangle of an ice track. */
+    public static boolean iceTrack(net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos pos) {
+        TerrainFunction function = TerrainFunction.of(level.getChunkSource().randomState().router());
+        return function != null && function.dim == Terrain.Dim.OVERWORLD
+                && IceRoads.inside(function.terrain().seed, pos.getX(), pos.getZ(), 0, function);
+    }
+
     public static int ground(RandomState random, int x, int z) {
         Terrain.Column column = column(random, x, z);
         return column == null ? 0 : column.ground;

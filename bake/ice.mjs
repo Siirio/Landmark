@@ -93,7 +93,7 @@ for (const [id, file] of [['ice_roads', 'ice-roads.html'], ['spike_run', 'ice-ro
 
 writeFileSync(new URL('../src/main/resources/data/landmark/worldgen/biome/ice_roads.json', import.meta.url), JSON.stringify({
   // no precipitation: snow layers would settle on the blue ice of the road
-  has_precipitation: false, temperature: -0.5, downfall: 0.4,
+  has_precipitation: true, temperature: -0.5, downfall: 0.4,
   effects: { sky_color: 8364543, fog_color: 12638463, water_color: 4020182, water_fog_color: 329011,
     grass_color: 8434839, foliage_color: 6332795 },
   spawners: {}, spawn_costs: {}, carvers: {}, features: [] }, null, 1));
